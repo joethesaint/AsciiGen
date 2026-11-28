@@ -858,3 +858,14 @@ header h1 .lm {
 #event-fab:hover { background: rgba(230, 230, 220, 0.12); }
 #event-fab:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 @media (max-width: 600px) { #event-fab { bottom: calc(1rem + env(safe-area-inset-bottom)); left: 16px; transform: none; } }
+
+/* The photo show button: next to "Tonight's artwork", glass, clear on/off state. */
+#show-fab {
+    position: fixed; z-index: 100; bottom: 1.5rem; left: calc(50% + 8.5rem);
+    padding: 0.6rem 1.1rem; color: var(--weight-primary); font: inherit; font-size: 0.95rem;
+    cursor: pointer; white-space: nowrap;
+}
+#show-fab:hover { background: rgba(230, 230, 220, 0.12); }
+#show-fab[aria-pressed="true"] { border-color: var(--accent-color); box-shadow: 0 0 0 1px var(--accent-color) inset; }
+#show-fab:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+@media (max-width: 600px) { #show-fab { bottom: calc(1rem + env(safe-area-inset-bottom)); left: auto; right: 16px; } }
