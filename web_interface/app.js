@@ -297,9 +297,10 @@
 
     document.querySelectorAll('[data-group]').forEach((group) => {
         group.querySelectorAll('.mode-btn').forEach((btn) => {
-            btn.addEventListener('click', () => {
+            btn.addEventListener('click', (e) => {
                 group.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b === btn));
                 config[group.dataset.group] = btn.dataset.value;
+                if (e.isTrusted) drift.pin(group.dataset.group); // a real click during the show: keep it
                 if (group.dataset.group === 'glyphs') rebuildAtlas();
                 applyConfig();
             });
@@ -311,6 +312,7 @@
         const el = document.getElementById(id);
         el.addEventListener('input', () => {
             config[id] = Number(el.value);
+            drift.pin(id);
             paintFill(el);
             if (id === 'count' || id === 'cell') userSetQuality = true;
             applyConfig();
@@ -450,6 +452,33 @@
         u.uCursorPower += ((awake ? 1 : 0) - u.uCursorPower) * (1 - Math.exp(-dt * (awake ? 10 : 2.5)));
     }
 
+    // ---------- living drift (engine/drift.js) ----------
+    // While the show runs, the look eases between random settings; stopping restores the user's own.
+    const drift = Drift.create({
+        config,
+        limits: () => ({ cellMin: tier.cell, particlesOK }),
+        reduced: () => reducedMotion.matches,
+        apply: (keys) => {
+            if (keys.includes('glyphs')) rebuildAtlas();
+            if (keys.includes('render') && !particlesOK) config.render = 'ascii';
+            const spring = particles.sim.uStiffness; // keep the gallery's soft re-form spring
+            applyConfig();
+            particles.sim.uStiffness = spring;
+            if (keys.some((k) => k !== 'cell' && k !== 'contrast' && k !== 'size')) syncInputs();
+        },
+    });
+    const driftOff = new URLSearchParams(location.search).get('drift') === '0';
+    let driftCheck = 0;
+    function driftTick(now) {
+        if (now - driftCheck > 500) { // the show is the gallery link or the ▶ Show button (window.Show)
+            driftCheck = now;
+            const on = !driftOff && (galleryShow || !!(window.Show && window.Show.active));
+            if (on && !drift.active) drift.start(now);
+            else if (!on && drift.active) drift.stop();
+        }
+        drift.tick(now);
+    }
+
     // ---------- frame loop ----------
     function resize() {
         const w = window.innerWidth, h = window.innerHeight;
@@ -473,6 +502,7 @@
         if (++frames, now - fpsTime > 1000) { fpsEl.textContent = `${frames} FPS`; frames = 0; fpsTime = now; }
 
         checkFpsGuard(now);
+        driftTick(now);
         swing(dt);
         tourTick(dt, now);
         controls.update();
@@ -530,7 +560,7 @@
         try {
             // Uploaded files live at blob: URLs that die with the page; samples can be reloaded.
             const keepSource = source && !source.url.startsWith('blob:') ? source : null;
-            sessionStorage.setItem(SAVE_KEY, JSON.stringify({ config, source: keepSource }));
+            sessionStorage.setItem(SAVE_KEY, JSON.stringify({ config: drift.saved(), source: keepSource }));
         } catch (_) { /* reload anyway */ }
         location.reload();
     }
@@ -684,6 +714,7 @@
         camera.position.copy(tourPos);
         controls.target.copy(tourTarget);
     }
+    const galleryShow = new URLSearchParams(location.search).get('gallery') === '1' && !linkedSource;
     const firstLoad = load(start.url, start.isModel);
     // ?gallery=1[&every=SECONDS] cycles gallery/gallery.json (engine/gallery.js); the current image shows until the list arrives.
     if (new URLSearchParams(location.search).get('gallery') === '1' && !linkedSource) {
@@ -706,6 +737,7 @@
             load: async (src) => {
                 await firstLoad;
                 tour?.returnToWide(1.0); // back to the wide shot just before the burst
+                drift.cut(); // the fade / morph of the image change hides the switch
                 if (!(morphy && config.render === 'particles')) return load(src, false);
                 await morphs.begin();
                 try { return await load(src, false); } finally { morphs.release(); }
@@ -729,5 +761,5 @@
     document.addEventListener('visibilitychange', keepAwake);
     ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, keepAwake, { passive: true }));
 
-    window.PointGen = { tour: tourControl, config, load, renderer, camera, debug, particles, device }; // console access while developing
+    window.PointGen = { tour: tourControl, config, load, renderer, camera, debug, particles, device, drift }; // console access while developing
 })();
