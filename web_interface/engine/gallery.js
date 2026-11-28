@@ -32,7 +32,7 @@
             const res = await fetchFn(`${MANIFEST}?t=${Date.now()}`, { cache: 'no-store' });
             if (res.ok) {
                 const list = parseManifest(await res.json());
-                if (list && list.length) return list;
+                if (list && list.length) return list.slice(0, 10); // the sync keeps the newest 10; cap anyway
             }
         } catch (_) { /* no manifest yet: use the built-in list */ }
         return FALLBACK;

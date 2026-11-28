@@ -33,34 +33,83 @@ test('gallery cycles in order, repeats, skips a failing image, and holds while h
     assert.deepStrictEqual(shown.slice(0, 5), ['gallery/a.jpg', 'gallery/c.jpg', 'gallery/a.jpg', 'gallery/c.jpg', 'gallery/a.jpg']);
 });
 
-test('Drive sync writes same-origin files and a manifest (mock Drive API)', async () => {
-    const png = Buffer.from('89504e470d0a1a0a', 'hex');
+const crypto = require('crypto');
+const { rsa } = { rsa: crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }) };
+const SA = { client_email: 'bot@proj.iam.gserviceaccount.com', private_key: rsa.privateKey.export({ type: 'pkcs8', format: 'pem' }) };
+
+function mockGoogle(files, seen) {
     const server = http.createServer((req, res) => {
         const u = new URL(req.url, 'http://x');
-        if (u.searchParams.get('key') !== 'K') { res.writeHead(403); return res.end(); }
-        if (u.pathname === '/drive/v3/files' ) {
-            assert.match(u.searchParams.get('q'), /'FOLDER' in parents/);
-            res.setHeader('content-type', 'application/json');
-            return res.end(JSON.stringify({ files: [
-                { id: 'id1', name: 'a.png', mimeType: 'image/png', size: '8' },
-                { id: 'id2', name: 'huge.jpg', mimeType: 'image/jpeg', size: String(99 * 1024 * 1024) },
-                { id: '../x', name: 'evil.jpg', mimeType: 'image/jpeg', size: '8' },
-            ] }));
-        }
-        if (u.pathname.startsWith('/drive/v3/files/') && u.searchParams.get('alt') === 'media') { res.setHeader('content-type', 'image/png'); return res.end(png); }
-        res.writeHead(404); res.end();
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', () => {
+            if (u.pathname === '/token') {
+                const jwt = new URLSearchParams(body).get('assertion').split('.');
+                const ok = crypto.verify('RSA-SHA256', Buffer.from(`${jwt[0]}.${jwt[1]}`), rsa.publicKey, Buffer.from(jwt[2], 'base64url'));
+                seen.claims = JSON.parse(Buffer.from(jwt[1], 'base64url'));
+                if (!ok) { res.writeHead(401); return res.end(); }
+                res.setHeader('content-type', 'application/json');
+                return res.end(JSON.stringify({ access_token: 'TOK' }));
+            }
+            if (req.headers.authorization !== 'Bearer TOK') { res.writeHead(403); return res.end(); }
+            if (u.pathname === '/drive/v3/files') {
+                seen.q = u.searchParams.get('q'); seen.order = u.searchParams.get('orderBy'); seen.size = u.searchParams.get('pageSize');
+                res.setHeader('content-type', 'application/json');
+                return res.end(JSON.stringify({ files }));
+            }
+            if (u.pathname.startsWith('/drive/v3/files/') && u.searchParams.get('alt') === 'media') { seen.downloads = (seen.downloads || 0) + 1; return res.end(Buffer.from('RAW')); }
+            res.writeHead(404); res.end();
+        });
     });
-    await new Promise((r) => server.listen(0, r));
-    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'gal-'));
-    const logs = [];
-    const images = await sync({ key: 'K', folder: 'FOLDER', out, base: `http://localhost:${server.address().port}`, log: (m) => logs.push(m) });
+    return new Promise((r) => server.listen(0, () => r(server)));
+}
+
+test('Drive sync: signs in as the service account, takes the newest N, resizes, writes manifest, then is idle', async () => {
+    const seen = {};
+    const files = [
+        { id: 'id1', name: 'new.jpg', mimeType: 'image/jpeg', md5Checksum: 'aaaaaaaa11' },
+        { id: '../x', name: 'evil.jpg', mimeType: 'image/jpeg', md5Checksum: 'bbbbbbbb22' },
+    ];
+    const server = await mockGoogle(files, seen);
+    const port = server.address().port;
+    const site = fs.mkdtempSync(path.join(os.tmpdir(), 'gal-'));
+    fs.mkdirSync(path.join(site, 'gallery'));
+    fs.writeFileSync(path.join(site, 'gallery', 'stale-00000000.jpg'), 'old'); // no longer in the top N
+    const opts = { saKey: JSON.stringify(SA), folder: 'FOLDER', siteDir: site, count: 10, base: `http://localhost:${port}`, tokenUrl: `http://localhost:${port}/token`, resize: async (b) => Buffer.concat([Buffer.from('R:'), b]), log: () => {} };
+    const images = await sync(opts);
+    assert.deepStrictEqual(images.map((i) => i.src), ['gallery/id1-aaaaaaaa.jpg', 'gallery/x-bbbbbbbb.jpg']);
+    assert.strictEqual(fs.readFileSync(path.join(site, 'gallery', 'id1-aaaaaaaa.jpg'), 'utf8'), 'R:RAW');
+    assert.ok(!fs.existsSync(path.join(site, 'gallery', 'stale-00000000.jpg')), 'stale file removed');
+    assert.match(seen.q, /'FOLDER' in parents/);
+    assert.strictEqual(seen.order, 'createdTime desc');
+    assert.strictEqual(seen.size, '10');
+    assert.strictEqual(seen.claims.scope, 'https://www.googleapis.com/auth/drive.readonly');
+    assert.deepStrictEqual(Gallery.parseManifest(JSON.parse(fs.readFileSync(path.join(site, 'gallery', 'gallery.json')))), images.map((i) => i.src));
+    // second run: same list -> nothing re-downloaded, manifest untouched (so no commit)
+    const stamp = fs.statSync(path.join(site, 'gallery', 'gallery.json')).mtimeMs;
+    seen.downloads = 0;
+    await new Promise((r) => setTimeout(r, 20));
+    await sync(opts);
     server.close();
-    assert.deepStrictEqual(images.map((i) => i.src), ['gallery/id1.png', 'gallery/x.jpg']);
-    assert.ok(fs.existsSync(path.join(out, 'gallery', 'id1.png')));
-    assert.ok(!fs.existsSync(path.join(out, 'gallery', 'id2.jpg')), 'oversize file skipped');
-    assert.deepStrictEqual(Gallery.parseManifest(JSON.parse(fs.readFileSync(path.join(out, 'gallery', 'gallery.json')))), ['gallery/id1.png', 'gallery/x.jpg']);
+    assert.strictEqual(seen.downloads, 0);
+    assert.strictEqual(fs.statSync(path.join(site, 'gallery', 'gallery.json')).mtimeMs, stamp);
+});
+
+test('Drive sync: an empty folder or a bad key never wipes the existing gallery', async () => {
+    const seen = {};
+    const server = await mockGoogle([], seen);
+    const port = server.address().port;
+    const site = fs.mkdtempSync(path.join(os.tmpdir(), 'gal-'));
+    fs.mkdirSync(path.join(site, 'gallery'));
+    fs.writeFileSync(path.join(site, 'gallery', 'keep-11111111.jpg'), 'x');
+    const base = { folder: 'F', siteDir: site, base: `http://localhost:${port}`, tokenUrl: `http://localhost:${port}/token`, log: () => {} };
+    assert.strictEqual(await sync({ ...base, saKey: JSON.stringify(SA) }), null);
+    assert.ok(fs.existsSync(path.join(site, 'gallery', 'keep-11111111.jpg')));
+    const other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+    await assert.rejects(sync({ ...base, saKey: JSON.stringify({ ...SA, private_key: other }) }), /sign-in failed/);
+    server.close();
 });
 
 test('Drive sync without a key does nothing', async () => {
-    assert.strictEqual(await sync({ key: '', folder: '', out: os.tmpdir(), log: () => {} }), null);
+    assert.strictEqual(await sync({ saKey: '', folder: '', siteDir: os.tmpdir(), log: () => {} }), null);
 });

@@ -1,50 +1,54 @@
-# Drive gallery: how it works and how J03 sets it up
+# Drive gallery
 
-`https://joethesaint.github.io/AsciiGen/?gallery=1` shows the images of a Google Drive folder one
-after another, 12 s each (`&seconds=20` to change, 3 to 120), with the particles moving and the
-camera swinging. No code change per image: drop a file in the folder, and within 6 hours (or
-straight away, see step 6) it is on the site.
+`https://joethesaint.github.io/AsciiGen/?gallery=1` shows the **10 newest** images of a private
+Google Drive folder, one after another, 12 s each (`&seconds=20` to change; 3 to 120), with the
+particles moving and the camera swinging. New photos replace the oldest within about 10-15 minutes.
 
-## Why this design (evidence)
-The engine reads every pixel of an image (canvas `getImageData`). A cross-origin image without CORS
-headers taints the canvas and the read throws. Tested from this repo's CI container:
-- `lh3.googleusercontent.com/d/<id>`: sends `access-control-allow-origin: *` (even on an error reply).
-  Looks usable, BUT it only serves files shared "Anyone with the link", can rate-limit (HTTP 429) on
-  repeated loads from one visitor, and the success case could not be tested without a real shared file.
-- Drive API `files.list` with a key: sends CORS for the page's origin, so the list can be read in the
-  browser; the images themselves would still come from lh3 or `alt=media`.
-- Chosen: **sync at deploy time**. `scripts/sync-drive-gallery.js` copies the folder's images into
-  `gallery/` of the published site and writes `gallery/gallery.json`. Every image is then a same-origin
-  file: no CORS, no key in the browser, no Drive quota hit by visitors, and a Drive outage cannot break
-  the site (the last deploy keeps its copies). Cost: a delay of up to 6 hours (the schedule), or the
-  few minutes a manual run takes.
+## How it works
+1. `.github/workflows/gallery-sync.yml` runs every 10 minutes (and on demand).
+2. `scripts/sync-drive-gallery.js` signs in as a Google **service account**, lists the folder
+   (newest first), downloads the 10 newest jpg/png/webp, applies the EXIF rotation, shrinks each
+   to 1600 px or less, and writes `web_interface/gallery/*.jpg` + `gallery.json`.
+3. Only if the list changed it commits to `main` and starts the Pages deploy.
+4. The page reads `gallery/gallery.json` from its own origin: no key in the browser, and no CORS
+   problem (a cross-origin image would taint the canvas and the pixel sampler could not read it).
 
-The key is only ever a GitHub secret. Images in `gallery/` are never committed to the repo.
+The folder stays private: only the service account's email is added to it, as Viewer.
+Without the secret, the sync does nothing and `?gallery=1` cycles the built-in `roman_bust.png` and
+`heart.jpg`.
 
-## Steps on your phone (about 10 minutes)
-1. **Drive folder.** Drive app > New > Folder (name it e.g. `AsciiGen gallery`). Open it > menu (three
-   dots) > Share > General access > **Anyone with the link: Viewer**. Copy the link. The long
-   code after `/folders/` and before any `?` is the folder id.
-2. **API key.** Open https://console.cloud.google.com in the phone browser (desktop site if needed).
-   Create a project (any name). Menu > APIs & Services > Library > search **Google Drive API** > Enable.
-   Then APIs & Services > Credentials > Create credentials > **API key**. Under *API restrictions*
-   choose **Restrict key > Google Drive API** and save. Copy the key.
-3. **GitHub secret.** github.com/joethesaint/AsciiGen > Settings > Secrets and variables > Actions >
-   **Secrets** tab > New repository secret: name `DRIVE_API_KEY`, value = the key.
-4. **GitHub variable.** Same page > **Variables** tab > New repository variable: name
-   `DRIVE_FOLDER_ID`, value = the folder id from step 1 (not secret).
-5. **Pages source.** Settings > Pages > Source must be **GitHub Actions** (it already is if the site is live).
-6. **Run it once now.** Actions tab > "Deploy web build to Pages" > Run workflow > main. After it
-   goes green, open `.../AsciiGen/?gallery=1`. In the run log, the step "Pull the Google Drive
-   gallery" prints `N image(s) written`.
+## Setup on your phone (once, about 15 minutes)
+Folder: **AsciiGen show**, id `1sFr5VzOF4SOX_0U3WSNCfmF6wdNyXz-D`.
 
-Add images later: just drop them in the folder (jpg, png, webp; up to 15 MB each; subfolders are ignored).
-Remove an image: delete it from the folder; it disappears at the next deploy.
+1. **Service account.** Open https://console.cloud.google.com (request the desktop site). Pick or
+   create a project. Menu > APIs & Services > Library > search **Google Drive API** > **Enable**.
+2. Menu > IAM & Admin > **Service Accounts** > Create service account. Name `asciigen-gallery`,
+   skip the optional steps, Done. Open it and copy its **email** (looks like
+   `asciigen-gallery@<project>.iam.gserviceaccount.com`).
+3. On that service account: **Keys** tab > Add key > Create new key > **JSON** > Create. A `.json`
+   file downloads. (If key creation is blocked by your organisation, tell Q*; there is a
+   fallback.)
+4. **Share the folder.** Drive app > the folder AsciiGen show > Share > add the service account
+   email > role **Viewer** > uncheck "Notify" > Share. Keep general access **Restricted**.
+5. **GitHub secret.** github.com/joethesaint/AsciiGen > Settings > Secrets and variables > Actions >
+   **Secrets** > New repository secret. Name `DRIVE_SA_KEY`. Value: open the downloaded `.json` in
+   your Files app, select all, copy, paste the whole text. Save. Then delete the downloaded file.
+6. **GitHub variable.** Same page > **Variables** > New repository variable. Name `DRIVE_FOLDER_ID`,
+   value `1sFr5VzOF4SOX_0U3WSNCfmF6wdNyXz-D`.
+7. **First run.** Actions tab > "Sync Drive gallery" > Run workflow. When green, wait for the
+   "Deploy web build to Pages" run it starts, then open `.../AsciiGen/?gallery=1`.
 
-## Notes
-- Without the secret the step is skipped and `?gallery=1` cycles the built-in `images/roman_bust.png`
-  and `images/heart.jpg`. `event-artwork.jpg` is never in the built-in list.
-- If the Drive call fails the deploy still goes ahead; the log says why (403 = folder not shared
-  publicly or API key restricted to another API; 400 = wrong folder id).
-- Test locally: `node --test web_interface/tests/gallery.test.js` (mock Drive) and
+Each snap you upload to the folder appears in 10-15 minutes. Delete one from Drive and it drops out
+once there are 10 newer images (or at the next change of the list).
+
+## Good to know
+- **Cost of the repo:** each change of the list commits up to 10 images of roughly 0.2-0.5 MB. Old
+  ones are removed from the folder but stay in git history.
+- **iPhone photos:** Drive uploads HEIC unchanged on some settings; HEIC is skipped. In the Drive app
+  set Settings > Photos > upload as most compatible (JPEG), or share from the camera as JPEG.
+- **Schedule:** GitHub pauses scheduled workflows after 60 days with no repo activity. Gallery
+  commits count as activity, so it keeps itself alive while you add photos.
+- **Errors:** the run log says why: `403/404` means the folder is not shared with the service
+  account or the id is wrong; `sign-in failed` means `DRIVE_SA_KEY` was pasted incompletely.
+- **Tests:** `npm test` (mock Google, key signing, empty-folder guard) and
   `node web_interface/tests/e2e/gallery.test.js` (browser).
