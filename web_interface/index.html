@@ -133,6 +133,11 @@
 
             <div class="section" data-for="ascii">
                 <h3>ASCII</h3>
+                <div class="toggle-section">
+                    <label class="switch-label"><span>Auto <small>(picks settings per picture)</small></span>
+                        <div class="switch"><input type="checkbox" id="auto" checked><span class="slider round"></span></div>
+                    </label>
+                </div>
                 <div class="control-item">
                     <div class="label-row"><label for="cell">Cell size</label><span class="val-display" data-out="cell"></span></div>
                     <input type="range" id="cell" min="4" max="28" value="8" class="asterisk-slider">
@@ -233,13 +238,14 @@
     <script src="engine/device.js?v=6.3"></script>
     <script src="engine/glyphs.js?v=6.2"></script>
     <script src="engine/sampler.js?v=6.2"></script>
-    <script src="engine/ascii-pass.js?v=6.2"></script>
+    <script src="engine/ascii-pass.js?v=6.3"></script>
     <script src="engine/particles.js?v=6.2"></script>
-    <script src="engine/sources.js?v=6.4"></script>
+    <script src="engine/calibrate.js?v=2"></script>
+    <script src="engine/sources.js?v=6.5"></script>
     <script src="components/liquid-toggle.js?v=6.2"></script>
     <script src="components/morph-menu.js?v=6.2"></script>
     <script src="engine/heartbeat.js?v=6.3"></script>
-    <script src="app.js?v=6.5"></script>
+    <script src="app.js?v=6.7"></script>
     <script type="module" src="components/thinking-orb.js?v=6.3"></script>
     <script type="module" src="components/hairline-studies.js?v=6.4"></script>
 </body>
