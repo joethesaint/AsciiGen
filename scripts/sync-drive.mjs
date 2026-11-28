@@ -40,9 +40,46 @@ export function parseFolderListing(html) {
     return out;
 }
 
+const SCANNER = /^(scanned|scan|img|pxl|dsc[nf]?|dcim|mvimg|photo|image|screenshot|whatsapp image|vid|cam|capture|snapshot)([\s_\-.]|\d|$)/i;
+const SEPARATORS = [/\s+[\u2014\u2013]\s+/, /\s+-\s+/, /_by_/i]; // " — ", " – ", " - ", "_by_"
+const tidy = (s) => String(s).replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * Title and artist from a Drive file name: "Blue Horse — Uriel.jpg", "Blue Horse - Uriel.jpg", "Blue_Horse_by_Uriel.jpg".
+ * A name without a separator is a title only. Camera and scanner names (Scanned_..., IMG_..., PXL_...) mean "no title" (null).
+ */
+export function parseTitle(fileName) {
+    const base = tidy(String(fileName || '').replace(/\.(jpe?g|png|webp)$/i, ''));
+    const raw = String(fileName || '').replace(/\.(jpe?g|png|webp)$/i, '').trim();
+    if (!base || SCANNER.test(raw) || /^[\d\s_\-.]+$/.test(raw)) return null;
+    for (const sep of SEPARATORS) {
+        const m = sep.exec(raw);
+        if (m) {
+            const title = tidy(raw.slice(0, m.index)), artist = tidy(raw.slice(m.index + m[0].length));
+            if (title && artist) return { title, artist };
+        }
+    }
+    if (/^[a-z0-9]+([-_][a-z0-9]+)+$/.test(raw)) return null; // a slug such as event-artwork is a file name, not a title
+    return { title: base };
+}
+
+const clip = (v, n = 120) => String(v).replace(/\s+/g, ' ').trim().slice(0, n);
+
+/** Title/artist/year/medium for one file: the titles.json sidecar (by Drive id) wins over the file name. */
+export function metaFor(file, sidecar = {}) {
+    const out = {};
+    const side = sidecar && typeof sidecar[file.id] === 'object' && sidecar[file.id] ? sidecar[file.id] : null;
+    const fromName = parseTitle(file.name);
+    for (const k of ['title', 'artist', 'year', 'medium']) {
+        const v = side && side[k] != null && side[k] !== '' ? side[k] : (fromName && !(side && side.title) ? fromName[k] : undefined);
+        if (v !== undefined && v !== null && String(v).trim() !== '') out[k] = clip(v);
+    }
+    return out.title ? out : {};
+}
+
 /** The gallery.json the site reads. */
 export function buildManifest(items, now = new Date()) {
-    return { updated: now.toISOString(), items: items.map(({ id, name, src }) => ({ id, name, src: src || `gallery/${id}.jpg` })) };
+    return { updated: now.toISOString(), items: items.map(({ id, name, src, title, artist, year, medium }) => ({ id, name, src: src || `gallery/${id}.jpg`, ...(title ? { title } : {}), ...(artist ? { artist } : {}), ...(year ? { year } : {}), ...(medium ? { medium } : {}) })) };
 }
 
 /** Newest first by modified time (ms); files without a time keep list order, after the dated ones. */
@@ -91,7 +128,9 @@ async function defaultResize(buf) {
         .jpeg({ quality: 82, mozjpeg: true }).toBuffer();
 }
 
-export async function sync({ folder = DEFAULT_FOLDER, siteDir = 'web_interface', count = 10, fetchFn = fetch, resize = defaultResize, log = console.log } = {}) {
+export async function sync({ folder = DEFAULT_FOLDER, siteDir = 'web_interface', count = 10, fetchFn = fetch, resize = defaultResize, log = console.log, titlesFile = path.join(siteDir, 'titles.json') } = {}) {
+    let sidecar = {};
+    try { sidecar = JSON.parse(fs.readFileSync(titlesFile, 'utf8')); } catch { /* no sidecar */ }
     const listed = await listFolder(folder, fetchFn);
     if (!listed.length) { log('Drive: no jpg/png/webp images listed; leaving the gallery unchanged.'); return null; }
     const candidates = listed.slice(0, MAX_CANDIDATES);
@@ -117,7 +156,7 @@ export async function sync({ folder = DEFAULT_FOLDER, siteDir = 'web_interface',
                 fs.writeFileSync(path.join(dir, file), await resize(raw));
                 log(`Drive: fetched ${f.name} (${f.id}) -> gallery/${file}`);
             }
-            items.push({ id: f.id, name: f.name, src: `gallery/${file}`, modified: f.modified });
+            items.push({ id: f.id, name: f.name, src: `gallery/${file}`, modified: f.modified, ...metaFor(f, sidecar) });
         } catch (e) { log(`Drive: skip ${f.name}: ${e.message}`); }
     }
     if (!items.length) throw new Error('no image could be processed; gallery left unchanged');
@@ -127,7 +166,7 @@ export async function sync({ folder = DEFAULT_FOLDER, siteDir = 'web_interface',
     for (const f of fs.readdirSync(dir)) if (f.endsWith('.jpg') && !keep.has(f)) { fs.unlinkSync(path.join(dir, f)); log(`Drive: removed ${f}`); }
 
     // Only rewrite gallery.json when the list changed, so an idle run makes no commit.
-    const sig = (arr) => JSON.stringify(arr.map((i) => [i.id, i.modified]));
+    const sig = (arr) => JSON.stringify(arr.map((i) => [i.id, i.modified, i.name, i.title, i.artist, i.year, i.medium]));
     let before = '[]';
     try { before = sig(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).items); } catch { /* none */ }
     if (before !== sig(items)) {

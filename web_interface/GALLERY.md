@@ -11,3 +11,9 @@ folder (no API key: `drive.google.com/embeddedfolderview`), reads each file's mo
 if the list changed -> starts the Pages deploy (a push by `GITHUB_TOKEN` would not).
 The page re-reads `gallery.json` every 5 minutes. Only jpg/png/webp (not HEIC). Delay: up to ~10 min
 for the sync (GitHub may run schedules late) plus ~1 min for the deploy.
+
+## Titles and artist captions
+During the show a small museum-style label (title in italics, artist, year and medium) fades in 2 s after each picture and out after 8 s. `?captions=0` turns it off.
+- **Easiest: rename the file in Drive** to `Title — Artist.jpg`. `Title - Artist.jpg` and `Title_by_Artist.jpg` also work. A name with no separator is a title only. Scanner and camera names (`Scanned_…`, `IMG_…`, `PXL_…`, `DSC…`) and slug names such as `event-artwork` show no label.
+- **Year and medium:** add `web_interface/titles.json`, `{"<Drive file id>": {"title": "…", "artist": "…", "year": "2026", "medium": "Oil on canvas"}}`. It wins over the file name.
+- A rename is picked up at the next sync (about 10 minutes) without re-downloading the picture.
