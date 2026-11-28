@@ -105,8 +105,20 @@
     function hideLoader() { loaderEl.hidden = true; if (orb) { orb.stop(); orb = null; } }
 
     // ---------- source loading ----------
+    // Frees what an old source put on the GPU. Without this every load leaves a
+    // geometry, a material and a texture behind, and phones run out of memory.
+    function disposeObject(obj) {
+        obj.traverse((o) => {
+            if (o.geometry) o.geometry.dispose();
+            [].concat(o.material || []).forEach((m) => {
+                for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose();
+                m.dispose();
+            });
+        });
+    }
+
     function replaceSource(result) {
-        if (sourceObject) sourceScene.remove(sourceObject);
+        if (sourceObject) { sourceScene.remove(sourceObject); disposeObject(sourceObject); }
         sourceObject = result.object;
         sourceTick = result.tick || null;
         sourceScale.copy(sourceObject.scale);
@@ -125,6 +137,13 @@
         sourceTick = null;
     }
 
+    // Uploaded files live at blob: URLs; release the previous one once the next is in.
+    let blobUrl = null;
+    function trackBlob(url) {
+        if (blobUrl && blobUrl !== url) URL.revokeObjectURL(blobUrl);
+        blobUrl = url.startsWith('blob:') ? url : null;
+    }
+
     async function load(url, isModel) {
         clearLiveSource();
         source = { url, isModel };
@@ -136,6 +155,7 @@
             const count = side * side;
             const result = isModel ? await Sources.fromGLB(url, count) : await Sources.fromImage(url, count);
             replaceSource(result);
+            trackBlob(url);
             statsEl.textContent = `${particlesOK ? (result.particles.luma.length / 1000).toFixed(0) + 'k pts · ' : ''}${(performance.now() - t0).toFixed(0)} ms · ${tier.name} quality`;
             setStatus('');
             hideLoader();
