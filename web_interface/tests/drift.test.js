@@ -129,3 +129,33 @@ test('the FPS guard raising the floor pulls the cell up', () => {
     d.start(0); assert.strictEqual(config.cell, 6); floor = 10; d.tick(1);
     assert.ok(config.cell >= 8, 'band floor follows the tier');
 });
+
+test('gallery colour: starts in source colour with blocks, never cuts to mono, restores on stop', () => {
+    const config = baseConfig(); // mono, classic
+    const d = Drift.create({ config, rng: seeded(11), startValues: () => Drift.COLOUR.start, choices: () => Drift.COLOUR.choices });
+    d.start(0);
+    assert.strictEqual(config.color, 'source');
+    assert.strictEqual(config.glyphs, 'blocks');
+    let cuts = 0, renders = new Set();
+    for (let i = 0; i < 400; i++) {
+        const c = d.cut();
+        if (c) { cuts++; assert.notStrictEqual(c.key, 'color'); }
+        assert.strictEqual(config.color, 'source', 'colour never leaves source');
+        assert.ok(['blocks', 'detailed'].includes(config.glyphs), `glyphs ${config.glyphs}`);
+        renders.add(config.render);
+        if (i % 5 === 0) for (let t = 0; t < 40; t++) d.tick(i * 1000 + t * 100); // the motion keeps going
+    }
+    assert.ok(cuts > 50, 'cuts still happen (render, sprite, motion, glyphs)');
+    assert.ok(renders.has('ascii') && renders.has('particles'), 'ascii is allowed, just never mono');
+    assert.ok(config.cell >= 6 && config.cell <= 9, 'cell stays in the sharp band');
+    d.stop();
+    assert.deepStrictEqual(config, baseConfig());
+});
+
+test('pickCut: a key with only its current value is never picked; nothing to pick returns null', () => {
+    const cur = { color: 'source', glyphs: 'blocks', sprite: 'dots', motion: 'still', render: 'ascii' };
+    const only = { color: ['source'], glyphs: ['blocks'], sprite: ['dots'], motion: ['still'], render: ['ascii'] };
+    assert.strictEqual(Drift.pickCut(cur, { choices: only }), null);
+    const r = seeded(3);
+    for (let i = 0; i < 100; i++) assert.strictEqual(Drift.pickCut(cur, { choices: { ...only, motion: ['still', 'drift'] }, rng: r }).key, 'motion');
+});

@@ -517,12 +517,15 @@
 
     // ---------- living drift (engine/drift.js) ----------
     // While the show runs, the look eases between random settings; stopping restores the user's own.
+    const driftMono = new URLSearchParams(location.search).get('colour') === 'mono';
     const drift = Drift.create({
         config,
         limits: () => ({ cellMin: tier.cell, particlesOK }),
         reduced: () => reducedMotion.matches,
         // Max particles the tier allows, once per show: the next image load (every change) picks it up, no extra rebuild.
-        startValues: () => ({ count: tier.count }),
+        // Colour stays on (the artist's colours, see Drift.COLOUR); &colour=mono opts back into grey drift.
+        startValues: () => ({ count: tier.count, ...(driftMono ? {} : Drift.COLOUR.start) }),
+        choices: () => (driftMono ? {} : Drift.COLOUR.choices),
         apply: (keys) => {
             if (keys.includes('glyphs')) rebuildAtlas();
             if (keys.includes('render') && !particlesOK) config.render = 'ascii';
@@ -784,7 +787,7 @@
     // Source menu item, a saved "on" choice, or ?gallery=1[&every=SECONDS][&morph=0]; stopped by the same button.
     const qs = new URLSearchParams(location.search);
     const SHOW_KEY = 'asciigen-show';
-    const everyS = qs.get('every') ? Gallery.parseEvery(qs.get('every')) : 15;
+    const everyS = qs.get('every') ? Gallery.parseEvery(qs.get('every')) : 40; // one full film-tour loop: each painting ends on the wide shot
     const showBtns = document.querySelectorAll('[data-show]');
     let showRun = null, showPrevRender = null, showSwitched = false;
     const saveShow = (on) => { try { localStorage.setItem(SHOW_KEY, on ? '1' : '0'); } catch (_) { /* private mode */ } };

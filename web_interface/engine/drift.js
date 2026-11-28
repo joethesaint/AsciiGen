@@ -19,6 +19,9 @@
     // Set once at show start (from start()), restored on stop, never drifted: count rebuilds the GPU pass.
     const FIXED = ['count'];
     const KEYS = [...Object.keys(RANGES), ...Object.keys(CHOICES), ...FIXED];
+    // Gallery show: keep the artist's colours. Source colour only (mono turned paintings into grey noise),
+    // with block or fine glyphs, the closest look to a painting. Start values for that look.
+    const COLOUR = { choices: { color: ['source'], glyphs: ['blocks', 'detailed'] }, start: { color: 'source', glyphs: 'blocks' } };
     // Sharp show: the ASCII cell stays in a narrow band at the fine end, never coarse.
     const SHARP = { floor: 4, below: 2, band: 3 };
 
@@ -58,10 +61,13 @@
     }
 
     /** One discrete change for a cut: a key (render only if allowed) and a value different from now. */
-    function pickCut(current, { allowRender = true, rng = Math.random } = {}) {
-        const keys = Object.keys(CHOICES).filter((k) => k !== 'render' || allowRender);
+    function pickCut(current, { allowRender = true, rng = Math.random, choices = {} } = {}) {
+        const all = { ...CHOICES, ...choices };
+        // Only keys that have somewhere else to go (a one-value list, like colour in a show, never cuts).
+        const keys = Object.keys(all).filter((k) => (k !== 'render' || allowRender) && all[k].some((v) => v !== current[k]));
+        if (!keys.length) return null;
         const key = keys[Math.floor(rng() * keys.length) % keys.length];
-        const opts = CHOICES[key].filter((v) => v !== current[key]);
+        const opts = all[key].filter((v) => v !== current[key]);
         return { key, value: opts[Math.floor(rng() * opts.length) % opts.length] };
     }
 
@@ -71,7 +77,7 @@
      * create({ config, apply(changedKeys), limits() -> {cellMin, particlesOK}, reduced() -> bool, rng })
      * Call tick(nowMs) every frame and cut() at an image change.
      */
-    function create({ config, apply = () => {}, limits = () => ({}), reduced = () => false, rng = Math.random, startValues = () => ({}) }) {
+    function create({ config, apply = () => {}, limits = () => ({}), reduced = () => false, rng = Math.random, startValues = () => ({}), choices = () => ({}) }) {
         let base = null;            // values before start(), restored by stop()
         let tween = null;           // { from, to, t0, dur }
         let nextAt = 0;
@@ -134,7 +140,8 @@
                 if (++cutsSkipped < (reduced() ? 4 : 2)) return null;
                 cutsSkipped = 0;
                 const { particlesOK = true } = limits();
-                const c = pickCut(config, { allowRender: particlesOK, rng });
+                const c = pickCut(config, { allowRender: particlesOK, rng, choices: choices() });
+                if (!c) return null;
                 if (pinned.has(c.key)) return null;
                 config[c.key] = c.value;
                 apply([c.key]);
@@ -143,7 +150,7 @@
         };
     }
 
-    const api = { RANGES, CHOICES, KEYS, FIXED, SHARP, ease, rangesFor, pickTargets, lerpParams, pickCut, snapshot, create };
+    const api = { RANGES, CHOICES, COLOUR, KEYS, FIXED, SHARP, ease, rangesFor, pickTargets, lerpParams, pickCut, snapshot, create };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.Drift = api;
 })(this);
