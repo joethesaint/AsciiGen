@@ -31,12 +31,25 @@
         return { data: ctx.getImageData(0, 0, w, h).data, width: w, height: h };
     }
 
+    // A 12 MP phone photo uploaded as-is costs ~64 MB of GPU memory with mipmaps, which
+    // is enough to lose the context on a phone. The plane never shows more than a screen.
+    const MAX_TEXTURE_SIDE = 2048;
+    function textureSource(img) {
+        const side = Math.max(img.width, img.height);
+        if (side <= MAX_TEXTURE_SIDE) return img;
+        const k = MAX_TEXTURE_SIDE / side;
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        return c;
+    }
+
     function fromDrawable(img, particleCount, live = false) {
         const aspect = img.width / img.height;
         const w = aspect >= 1 ? 2 : 2 * aspect;
         const h = aspect >= 1 ? 2 / aspect : 2;
 
-        const texture = live ? new THREE.CanvasTexture(img) : new THREE.Texture(img);
+        const texture = live ? new THREE.CanvasTexture(img) : new THREE.Texture(textureSource(img));
         texture.encoding = THREE.sRGBEncoding;
         texture.needsUpdate = true;
         const object = new THREE.Mesh(
