@@ -472,7 +472,7 @@
     function driftTick(now) {
         if (now - driftCheck > 500) { // the show is the gallery link or the ▶ Show button (window.Show)
             driftCheck = now;
-            const on = !driftOff && (galleryShow || !!(window.Show && window.Show.active));
+            const on = !driftOff && !!(window.Show && window.Show.active);
             if (on && !drift.active) drift.start(now);
             else if (!on && drift.active) drift.stop();
         }
@@ -633,7 +633,7 @@
     let awakeVideo = null;
     function updateAwake() {
         if (awakeUsers.size) {
-            keepAwake();
+            setTimeout(keepAwake, 0); // deferred: the wake-lock state is declared further down
             if (!awakeVideo) {
                 awakeVideo = document.createElement('video');
                 awakeVideo.muted = true; awakeVideo.loop = true; awakeVideo.playsInline = true; awakeVideo.setAttribute('playsinline', '');
@@ -714,36 +714,80 @@
         camera.position.copy(tourPos);
         controls.target.copy(tourTarget);
     }
-    const galleryShow = new URLSearchParams(location.search).get('gallery') === '1' && !linkedSource;
     const firstLoad = load(start.url, start.isModel);
-    // ?gallery=1[&every=SECONDS] cycles gallery/gallery.json (engine/gallery.js); the current image shows until the list arrives.
-    if (new URLSearchParams(location.search).get('gallery') === '1' && !linkedSource) {
-        const qs = new URLSearchParams(location.search);
-        // Lots of morph: gallery shows run in particle mode with a soft spring, and every change bursts the cloud out and re-forms it.
+    // The show (engine/gallery.js): cycles gallery/gallery.json with lots of morph. Started by the Show button, the
+    // Source menu item, a saved "on" choice, or ?gallery=1[&every=SECONDS][&morph=0]; stopped by the same button.
+    const qs = new URLSearchParams(location.search);
+    const SHOW_KEY = 'asciigen-show';
+    const everyS = qs.get('every') ? Gallery.parseEvery(qs.get('every')) : 15;
+    const showBtns = document.querySelectorAll('[data-show]');
+    let showRun = null, showPrevRender = null, showSwitched = false;
+    const saveShow = (on) => { try { localStorage.setItem(SHOW_KEY, on ? '1' : '0'); } catch (_) { /* private mode */ } };
+    const pickRender = (v) => { const b = document.querySelector(`[data-group=render] [data-value=${v}]`); if (b && !b.disabled && config.render !== v) b.click(); };
+    function startShow() {
+        if (showRun) return;
         const morphy = qs.get('morph') !== '0' && particlesOK;
+        showPrevRender = config.render; showSwitched = false;
+        const soften = () => { particles.sim.uStiffness = 6; }; // soft spring: slow, flowing re-form (applyConfig and every load reset it)
         if (morphy) {
-            firstLoad.then(() => { const b = document.querySelector('[data-group=render] [data-value=particles]'); if (b && !b.disabled && config.render !== 'particles') b.click(); });
-            particles.sim.uStiffness = 6; // slower, flowing re-form
+            soften();
+            firstLoad.then(() => { if (showRun && config.render !== 'particles') { pickRender('particles'); showSwitched = true; soften(); } });
+            morphs.start();
+            window.ShowMorphs = morphs;
         }
-        const every = qs.get('every') ? Gallery.parseEvery(qs.get('every')) : 15;
-        // One loop per picture: it finishes wide just before the morph burst (about 3 s before the change).
-        tourLoop = Math.min(40, Math.max(12, every - 3));
-        // On by default here; &tour=0 / &tour=1 in the link wins, else the remembered button choice.
-        const tq = qs.get('tour');
-        if (tq !== null ? tq !== '0' : tourPref() !== '0') tourControl.start();
-        if (morphy) morphs.start();
-        window.ShowMorphs = morphs;
-        Gallery.start({ every, holder: document.getElementById('canvas-holder'), dip: () => config.render === 'ascii', isHidden: () => document.hidden,
+        showRun = Gallery.start({ every: everyS, holder: document.getElementById('canvas-holder'), dip: () => config.render === 'ascii', isHidden: () => document.hidden,
             load: async (src) => {
                 await firstLoad;
+                if (!showRun) return false; // stopped while waiting
                 tour?.returnToWide(1.0); // back to the wide shot just before the burst
                 drift.cut(); // the fade / morph of the image change hides the switch
                 if (!(morphy && config.render === 'particles')) return load(src, false);
                 await morphs.begin();
-                try { return await load(src, false); } finally { morphs.release(); }
+                try {
+                    if (!showRun) return false;
+                    const ok = await load(src, false);
+                    if (showRun) soften();
+                    return ok;
+                } finally { morphs.release(); }
             } });
+        syncShowUI();
+        window.dispatchEvent(new CustomEvent('show-change', { detail: { active: true } }));
     }
-    if (!tour && tourPref() === '1' && new URLSearchParams(location.search).get('gallery') !== '1') tourControl.start(); // remembered choice
+    function stopShow() {
+        if (!showRun) return;
+        showRun.stop(); showRun = null;
+        morphs.stop();
+        drift.stop(); // restores its own snapshot first, so the render mode below is the last word
+        particles.sim.uStiffness = config.spring; // back to the user's spring (14 by default)
+        if (showSwitched && showPrevRender) pickRender(showPrevRender); // and the user's render mode, if the show changed it
+        showSwitched = false;
+        document.getElementById('canvas-holder').style.opacity = '1';
+        syncShowUI();
+        window.dispatchEvent(new CustomEvent('show-change', { detail: { active: false } }));
+    }
+    function syncShowUI() {
+        showBtns.forEach((b) => {
+            b.setAttribute('aria-pressed', showRun ? 'true' : 'false');
+            const t = b.querySelector('[data-show-label]') || b;
+            t.textContent = showRun ? '■ Stop show' : '▶ Show';
+        });
+    }
+    function toggleShow() { const on = !showRun; if (on) startShow(); else stopShow(); saveShow(on); }
+    showBtns.forEach((b) => b.addEventListener('click', toggleShow)); // a <button>: Space and Enter click it
+    Remote.init({ controls, camera, canvas: renderer.domElement }); // TV remote / arrow keys (engine/remote.js)
+    window.Show = { start: () => { startShow(); saveShow(true); }, stop: () => { stopShow(); saveShow(false); }, get active() { return !!showRun; } };
+    let wantShow = false;
+    try { wantShow = localStorage.getItem(SHOW_KEY) === '1'; } catch (_) { /* no storage */ }
+    if (!linkedSource && (qs.get('gallery') === '1' || wantShow)) startShow();
+    // The tour joins the show (unless switched off by hand or &tour=0), and a saved 'on' choice restores it.
+    function tourWithShowChange(active) {
+        if (active) tourLoop = Math.min(40, Math.max(12, everyS - 3));
+        if (new URLSearchParams(location.search).get('tour') === '0') return;
+        tourControl.showChanged(active);
+    }
+    window.addEventListener('show-change', (e) => tourWithShowChange(!!(e.detail && e.detail.active)));
+    if (showRun) tourWithShowChange(true); // the show may already have started above, before this listener existed
+    if (!tour && tourPref() === '1') tourControl.start(); // remembered choice
     syncTourUI();
     requestAnimationFrame(frame);
 
@@ -761,5 +805,5 @@
     document.addEventListener('visibilitychange', keepAwake);
     ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, keepAwake, { passive: true }));
 
-    window.PointGen = { tour: tourControl, config, load, renderer, camera, debug, particles, device, drift }; // console access while developing
+    window.PointGen = { tour: tourControl, config, load, renderer, camera, debug, particles, device, drift, show: window.Show }; // console access while developing
 })();
