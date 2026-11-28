@@ -194,9 +194,23 @@
             u.uGlyphCount.value = atlas.count;
         }
 
+        // r128 GPUComputationRenderer has no dispose(): free its render targets, the
+        // shader material of each variable (and with it its GL program) and the initial
+        // data textures. Each rebuild used to leave the data textures (and programs) behind.
+        disposeGpu() {
+            const gpu = this.gpu;
+            if (!gpu) return;
+            gpu.variables.forEach((v) => {
+                v.renderTargets.forEach((rt) => rt.dispose());
+                v.material.dispose();
+            });
+            if (this.initTextures) this.initTextures.forEach((t) => t.dispose());
+            this.gpu = null;
+            this.initTextures = null;
+        }
+
         build(size) {
-            // r128 GPUComputationRenderer has no dispose(); free its render targets directly.
-            if (this.gpu) this.gpu.variables.forEach((v) => v.renderTargets.forEach((rt) => rt.dispose()));
+            this.disposeGpu();
             this.size = size;
             const gpu = new THREE.GPUComputationRenderer(size, size, this.renderer);
             const pos0 = gpu.createTexture();
@@ -213,6 +227,7 @@
             const vu = this.velVar.material.uniforms;
             vu.uDt = { value: 0 }; vu.uTime = { value: 0 }; vu.tHome = { value: null };
             for (const k in this.sim) vu[k] = { value: this.sim[k] };
+            this.initTextures = [pos0, vel0];
             const err = gpu.init();
             if (err) throw new Error(`Particle physics is not supported on this device: ${err}`);
             this.gpu = gpu;
