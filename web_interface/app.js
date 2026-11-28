@@ -14,6 +14,7 @@
     const device = Device.pickTier(Device.probe());
     let tier = device.tier;
     let particlesOK = device.particles;
+    let lastDetails = null;    // detail points of the current picture, for the film tour
     let tour = null;           // film tour camera for gallery shows (engine/tour.js), set up with the gallery below
     let userSetQuality = false; // once the user picks a count or cell size, stop auto-adjusting
 
@@ -112,6 +113,7 @@
         sourceTick = result.tick || null;
         sourceScale.copy(sourceObject.scale);
         sourceScene.add(sourceObject);
+        lastDetails = result.details;
         tour?.setImage(result.details); // a new picture: the tour restarts on the wide shot
         limitOrbit(result.kind === 'image');
         const p = result.particles;
@@ -559,6 +561,14 @@
     ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => {
         window.addEventListener(ev, () => { tourLastInput = performance.now(); }, { passive: true, capture: true });
     });
+    // Start/stop from anywhere (a show button): window.PointGen.tour.start([loopSeconds]) / .stop() / .active.
+    // Starting works on the picture that is showing now; stopping eases nothing, it just frees the camera (R resets the view).
+    const tourControl = {
+        start(loop = 40) { tour = Tour.create({ reduced: reducedMotion.matches, loop }); tourWasPaused = true; tourLastInput = -1e9; if (sourceObject) tour.setImage(lastDetails); },
+        stop() { tour = null; },
+        get active() { return !!tour; },
+    };
+
     function tourTick(dt, now) {
         if (!tour || !sourceObject) return;
         if (now - tourLastInput < 20000) { tourWasPaused = true; return; } // the user has the camera
@@ -620,5 +630,5 @@
     document.addEventListener('visibilitychange', keepAwake);
     ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, keepAwake, { passive: true }));
 
-    window.PointGen = { config, load, renderer, camera, debug, particles, device }; // console access while developing
+    window.PointGen = { tour: tourControl, config, load, renderer, camera, debug, particles, device }; // console access while developing
 })();
