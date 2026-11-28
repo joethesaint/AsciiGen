@@ -854,6 +854,24 @@
     if (showRun) tourWithShowChange(true); // the show may already have started above, before this listener existed
     if (!tour && tourPref() === '1') tourControl.start(); // remembered choice
     syncTourUI();
+
+    // First tap: browsers allow full screen, the keep-awake video and (on some TVs) the wake lock only after
+    // a tap or key. For ?gallery=1 shows (not &fs=0) one big prompt takes that gesture, then starts the show,
+    // the tour and full screen together. Skipped if the page is already full screen.
+    const firstTap = document.getElementById('first-tap');
+    function dismissFirstTap() { firstTap.hidden = true; }
+    if (qs.get('gallery') === '1' && !linkedSource && qs.get('fs') !== '0' && !fsElement()) {
+        firstTap.hidden = false;
+        firstTap.focus({ preventScroll: true });
+        firstTap.addEventListener('click', () => {
+            enterFullscreen(); // inside the click: this is the gesture
+            dismissFirstTap();
+            if (!showRun) startShow();
+            if (!tour && qs.get('tour') !== '0' && tourPref() !== '0') tourControl.start();
+            awakeUsers.add('show'); updateAwake();
+        });
+        ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, () => { if (fsElement()) dismissFirstTap(); }));
+    }
     requestAnimationFrame(frame);
 
     // Keep the screen awake while the page is showing (a TV or phone on display, like a video does).

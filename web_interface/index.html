@@ -22,6 +22,12 @@
         <p class="loader-label">Graphics paused by your device — restoring…</p>
     </div>
 
+    <!-- First tap for ?gallery=1 shows: browsers only allow full screen after a tap or key (see app.js). -->
+    <button id="first-tap" class="glass" type="button" hidden>
+        <span class="first-tap-title">Tap to start fullscreen show</span>
+        <span class="first-tap-sub">Press OK or Enter on a TV remote</span>
+    </button>
+
     <!-- Loading: a thinking orb in a random state each time (components/thinking-orb.js). -->
     <div id="loader" class="loader" hidden>
         <canvas id="loader-orb" width="64" height="64"></canvas>
