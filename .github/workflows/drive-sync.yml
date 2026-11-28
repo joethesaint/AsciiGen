@@ -9,8 +9,6 @@ on:
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
-  push:
-    branches: [feat/drive-sync]   # temporary: dry run of the sync while the PR is open
 
 permissions:
   contents: write   # commit gallery/
