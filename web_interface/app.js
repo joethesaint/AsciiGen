@@ -468,7 +468,7 @@
     function driftTick(now) {
         if (now - driftCheck > 500) { // the show is the gallery link or the ▶ Show button (window.Show)
             driftCheck = now;
-            const on = !driftOff && (galleryShow || !!(window.Show && window.Show.active));
+            const on = !driftOff && !!(window.Show && window.Show.active);
             if (on && !drift.active) drift.start(now);
             else if (!on && drift.active) drift.stop();
         }
@@ -579,29 +579,69 @@
     // Show morphs; idle (scatter 0) unless the gallery show starts them. window.Show.active === false pauses them.
     const morphs = Morphs.create({ sim: particles.sim, reducedMotion: () => reducedMotion.matches,
         isActive: () => config.render === 'particles' && !(window.Show && window.Show.active === false) });
-    const galleryShow = new URLSearchParams(location.search).get('gallery') === '1' && !linkedSource;
     const firstLoad = load(start.url, start.isModel);
-    // ?gallery=1[&every=SECONDS] cycles gallery/gallery.json (engine/gallery.js); the current image shows until the list arrives.
-    if (new URLSearchParams(location.search).get('gallery') === '1' && !linkedSource) {
-        const qs = new URLSearchParams(location.search);
-        // Lots of morph: gallery shows run in particle mode with a soft spring, and every change bursts the cloud out and re-forms it.
+    // The show (engine/gallery.js): cycles gallery/gallery.json with lots of morph. Started by the Show button, the
+    // Source menu item, a saved "on" choice, or ?gallery=1[&every=SECONDS][&morph=0]; stopped by the same button.
+    const qs = new URLSearchParams(location.search);
+    const SHOW_KEY = 'asciigen-show';
+    const everyS = qs.get('every') ? Gallery.parseEvery(qs.get('every')) : 15;
+    const showBtns = document.querySelectorAll('[data-show]');
+    let showRun = null, showPrevRender = null, showSwitched = false;
+    const saveShow = (on) => { try { localStorage.setItem(SHOW_KEY, on ? '1' : '0'); } catch (_) { /* private mode */ } };
+    const pickRender = (v) => { const b = document.querySelector(`[data-group=render] [data-value=${v}]`); if (b && !b.disabled && config.render !== v) b.click(); };
+    function startShow() {
+        if (showRun) return;
         const morphy = qs.get('morph') !== '0' && particlesOK;
+        showPrevRender = config.render; showSwitched = false;
+        const soften = () => { particles.sim.uStiffness = 6; }; // soft spring: slow, flowing re-form (applyConfig and every load reset it)
         if (morphy) {
-            firstLoad.then(() => { const b = document.querySelector('[data-group=render] [data-value=particles]'); if (b && !b.disabled && config.render !== 'particles') b.click(); });
-            particles.sim.uStiffness = 6; // slower, flowing re-form
+            soften();
+            firstLoad.then(() => { if (showRun && config.render !== 'particles') { pickRender('particles'); showSwitched = true; soften(); } });
+            morphs.start();
+            window.ShowMorphs = morphs;
         }
-        const every = qs.get('every') ? Gallery.parseEvery(qs.get('every')) : 15;
-        if (morphy) morphs.start();
-        window.ShowMorphs = morphs;
-        Gallery.start({ every, holder: document.getElementById('canvas-holder'), dip: () => config.render === 'ascii', isHidden: () => document.hidden,
+        showRun = Gallery.start({ every: everyS, holder: document.getElementById('canvas-holder'), dip: () => config.render === 'ascii', isHidden: () => document.hidden,
             load: async (src) => {
                 await firstLoad;
+                if (!showRun) return false; // stopped while waiting
                 drift.cut(); // the fade / morph of the image change hides the switch
                 if (!(morphy && config.render === 'particles')) return load(src, false);
                 await morphs.begin();
-                try { return await load(src, false); } finally { morphs.release(); }
+                try {
+                    if (!showRun) return false;
+                    const ok = await load(src, false);
+                    if (showRun) soften();
+                    return ok;
+                } finally { morphs.release(); }
             } });
+        syncShowUI();
+        window.dispatchEvent(new CustomEvent('show-change', { detail: { active: true } }));
     }
+    function stopShow() {
+        if (!showRun) return;
+        showRun.stop(); showRun = null;
+        morphs.stop();
+        drift.stop(); // restores its own snapshot first, so the render mode below is the last word
+        particles.sim.uStiffness = config.spring; // back to the user's spring (14 by default)
+        if (showSwitched && showPrevRender) pickRender(showPrevRender); // and the user's render mode, if the show changed it
+        showSwitched = false;
+        document.getElementById('canvas-holder').style.opacity = '1';
+        syncShowUI();
+        window.dispatchEvent(new CustomEvent('show-change', { detail: { active: false } }));
+    }
+    function syncShowUI() {
+        showBtns.forEach((b) => {
+            b.setAttribute('aria-pressed', showRun ? 'true' : 'false');
+            const t = b.querySelector('[data-show-label]') || b;
+            t.textContent = showRun ? '■ Stop show' : '▶ Show';
+        });
+    }
+    function toggleShow() { const on = !showRun; if (on) startShow(); else stopShow(); saveShow(on); }
+    showBtns.forEach((b) => b.addEventListener('click', toggleShow)); // a <button>: Space and Enter click it
+    window.Show = { start: () => { startShow(); saveShow(true); }, stop: () => { stopShow(); saveShow(false); }, get active() { return !!showRun; } };
+    let wantShow = false;
+    try { wantShow = localStorage.getItem(SHOW_KEY) === '1'; } catch (_) { /* no storage */ }
+    if (!linkedSource && (qs.get('gallery') === '1' || wantShow)) startShow();
     requestAnimationFrame(frame);
 
     // Keep the screen awake while the page is showing (a TV or phone on display, like a video does).
@@ -618,5 +658,5 @@
     document.addEventListener('visibilitychange', keepAwake);
     ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, keepAwake, { passive: true }));
 
-    window.PointGen = { config, load, renderer, camera, debug, particles, device, drift }; // console access while developing
+    window.PointGen = { config, load, renderer, camera, debug, particles, device, drift, show: window.Show }; // console access while developing
 })();
