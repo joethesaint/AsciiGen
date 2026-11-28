@@ -101,7 +101,8 @@
         loaderLabel.textContent = `${state[0].toUpperCase()}${state.slice(1)}…`;
     }
     window.addEventListener('thinking-orb-ready', startOrb);
-    function showLoader() { loaderEl.hidden = false; loaderLabel.textContent = 'Loading…'; startOrb(); }
+    let galleryOn = false; // the gallery loads in the background, no spinner between images
+    function showLoader() { if (galleryOn) return; loaderEl.hidden = false; loaderLabel.textContent = 'Loading…'; startOrb(); }
     function hideLoader() { loaderEl.hidden = true; if (orb) { orb.stop(); orb = null; } }
 
     // ---------- source loading ----------
@@ -140,10 +141,12 @@
             setStatus('');
             hideLoader();
             startFpsGuard();
+            return true;
         } catch (e) {
             console.error(e);
             hideLoader();
             setStatus(`${e.message} Try another file.`);
+            return false;
         }
     }
 
@@ -543,8 +546,39 @@
     const linked = new URLSearchParams(location.search).get('image');
     const linkedSource = linked && /^images\/[\w.\-]+\.(png|jpe?g|webp|glb|gltf)$/i.test(linked) ? { url: linked, isModel: isModelName(linked) } : null;
     const start = linkedSource || (saved && saved.source ? saved.source : firstSource);
-    load(start.url, start.isModel);
+    // ?gallery=1[&seconds=N] cycles the images in gallery/gallery.json with motion on (see engine/gallery.js).
+    const params = new URLSearchParams(location.search);
+    if (params.get('gallery') === '1' && !linkedSource) {
+        galleryOn = true;
+        config.render = 'particles';
+        if (config.motion === 'still') config.motion = 'drift';
+        config.orbit = true;
+        syncInputs();
+        applyConfig();
+        setCollapsed(true);
+        const holder = document.getElementById('canvas-holder');
+        const fadeMs = 600;
+        holder.style.transition = `opacity ${fadeMs}ms ease`;
+        const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+        let first = true;
+        Gallery.start({
+            seconds: Gallery.parseSeconds(params.get('seconds')),
+            isHidden: () => document.hidden,
+            // Particles morph from one image to the next on their own; the ASCII view has no
+            // morph, so it dips through black instead of cutting.
+            load: async (src) => {
+                const dip = config.render === 'ascii' && !first;
+                if (dip) { holder.style.opacity = '0'; await pause(fadeMs); }
+                const ok = await load(src, false);
+                holder.style.opacity = '1';
+                first = false;
+                if (!ok) throw new Error('gallery image failed');
+            },
+        });
+    } else {
+        load(start.url, start.isModel);
+    }
     requestAnimationFrame(frame);
 
-    window.PointGen = { config, load, renderer, camera, debug, particles, device }; // console access while developing
+    window.PointGen = { config, load, renderer, camera, debug, particles, device, get source() { return source; }, get sourceObject() { return sourceObject; } }; // console access while developing
 })();

@@ -8,6 +8,8 @@ on:
     branches: [main, stable-pointgen-3d]
     paths: ['web_interface/**', '.github/workflows/pages.yml']
   workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'   # re-pull the Drive gallery every 6 hours (see web_interface/GALLERY.md)
 
 permissions:
   contents: read
@@ -39,7 +41,7 @@ jobs:
 
       - name: Run engine unit tests
         working-directory: web_interface
-        run: node --test tests/engine.test.js tests/device.test.js
+        run: node --test tests/engine.test.js tests/device.test.js tests/gallery.test.js
 
       - name: Stage site (drop dev-only files)
         run: |
@@ -47,6 +49,12 @@ jobs:
           cp -r web_interface/. _site/
           rm -rf _site/tests _site/README.md _site/heart_data.txt
           touch _site/.nojekyll
+
+      - name: Pull the Google Drive gallery (skipped when the secret is not set)
+        env:
+          DRIVE_API_KEY: ${{ secrets.DRIVE_API_KEY }}
+          DRIVE_FOLDER_ID: ${{ vars.DRIVE_FOLDER_ID }}
+        run: node scripts/sync-drive-gallery.js _site
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
