@@ -119,6 +119,11 @@
         }
     }
 
+    // Each load takes a ticket; a load that finishes after a newer one started is dropped,
+    // so a slow image can't land on top of the one the user chose last.
+    let loadSeq = 0;
+    const isStale = (ticket) => ticket !== loadSeq;
+
     function clearLiveSource() {
         sourceCleanup?.();
         sourceCleanup = null;
@@ -126,6 +131,7 @@
     }
 
     async function load(url, isModel) {
+        const ticket = ++loadSeq;
         clearLiveSource();
         source = { url, isModel };
         const t0 = performance.now();
@@ -135,6 +141,7 @@
             const side = ParticleSystem.sideFor(config.count * 1000);
             const count = side * side;
             const result = isModel ? await Sources.fromGLB(url, count) : await Sources.fromImage(url, count);
+            if (isStale(ticket)) return;
             replaceSource(result);
             statsEl.textContent = `${particlesOK ? (result.particles.luma.length / 1000).toFixed(0) + 'k pts · ' : ''}${(performance.now() - t0).toFixed(0)} ms · ${tier.name} quality`;
             setStatus('');
@@ -143,6 +150,7 @@
             return true;
         } catch (e) {
             console.error(e);
+            if (isStale(ticket)) return;
             hideLoader();
             setStatus(`${e.message} Try another file.`);
             return false;
@@ -154,6 +162,7 @@
             setStatus('The live orb is still loading. Try again in a moment.');
             return;
         }
+        const ticket = ++loadSeq;
         clearLiveSource();
         source = { url: 'live:orb', isModel: false, live: true };
         const t0 = performance.now();
@@ -182,6 +191,7 @@
             setStatus('The isometric studies are still loading. Try again in a moment.');
             return;
         }
+        const ticket = ++loadSeq;
         clearLiveSource();
         source = { url: `hairline:${name}`, isModel: false, hairline: name };
         const t0 = performance.now();
@@ -190,12 +200,14 @@
         try {
             const side = ParticleSystem.sideFor(config.count * 1000);
             const image = await window.HairlineStudies.createSource(name);
+            if (isStale(ticket)) return;
             replaceSource(Sources.fromImageElement(image, side * side));
             statsEl.textContent = `${particlesOK ? (side * side / 1000).toFixed(0) + 'k pts · ' : ''}${(performance.now() - t0).toFixed(0)} ms · ${tier.name} quality`;
             hideLoader();
             startFpsGuard();
         } catch (e) {
             console.error(e);
+            if (isStale(ticket)) return;
             hideLoader();
             setStatus(e.message);
         }
