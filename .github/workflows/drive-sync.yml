@@ -1,0 +1,52 @@
+# Mirrors the newest 10 images of the public Google Drive folder "AsciiGen show" into
+# web_interface/gallery/ (no API key: scripts/sync-drive.mjs reads the public folder),
+# commits only when the list changed, then starts the Pages deploy.
+# Pushes made with GITHUB_TOKEN do not trigger other workflows, so the deploy is started
+# explicitly with `gh workflow run pages.yml` (workflow_dispatch is exempt from that rule).
+name: Sync Drive gallery
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [feat/drive-sync]   # temporary: dry run of the sync while the PR is open
+
+permissions:
+  contents: write   # commit gallery/
+  actions: write    # start pages.yml
+
+concurrency:
+  group: drive-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pull and resize the newest images
+        run: |
+          npm install --no-save --no-package-lock sharp
+          node scripts/sync-drive.mjs web_interface
+          ls -la web_interface/gallery
+          cat web_interface/gallery/gallery.json
+
+      - name: Commit and deploy if the gallery changed
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A web_interface/gallery
+          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "gallery: update from Drive"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          gh workflow run pages.yml --ref main

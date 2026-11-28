@@ -140,10 +140,12 @@
             setStatus('');
             hideLoader();
             startFpsGuard();
+            return true;
         } catch (e) {
             console.error(e);
             hideLoader();
             setStatus(`${e.message} Try another file.`);
+            return false;
         }
     }
 
@@ -543,7 +545,12 @@
     const linked = new URLSearchParams(location.search).get('image');
     const linkedSource = linked && /^images\/[\w.\-]+\.(png|jpe?g|webp|glb|gltf)$/i.test(linked) ? { url: linked, isModel: isModelName(linked) } : null;
     const start = linkedSource || (saved && saved.source ? saved.source : firstSource);
-    load(start.url, start.isModel);
+    const firstLoad = load(start.url, start.isModel);
+    // ?gallery=1[&every=SECONDS] cycles gallery/gallery.json (engine/gallery.js); the current image shows until the list arrives.
+    if (new URLSearchParams(location.search).get('gallery') === '1' && !linkedSource) {
+        const qs = new URLSearchParams(location.search);
+        Gallery.start({ every: Gallery.parseEvery(qs.get('every')), holder: document.getElementById('canvas-holder'), dip: () => config.render === 'ascii', isHidden: () => document.hidden, load: async (src) => { await firstLoad; return load(src, false); } });
+    }
     requestAnimationFrame(frame);
 
     // Keep the screen awake while the page is showing (a TV or phone on display, like a video does).
