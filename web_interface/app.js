@@ -14,6 +14,7 @@
     const device = Device.pickTier(Device.probe());
     let tier = device.tier;
     let particlesOK = device.particles;
+    let tour = null;           // film tour camera for gallery shows (engine/tour.js), set up with the gallery below
     let userSetQuality = false; // once the user picks a count or cell size, stop auto-adjusting
 
     const config = {
@@ -111,6 +112,7 @@
         sourceTick = result.tick || null;
         sourceScale.copy(sourceObject.scale);
         sourceScene.add(sourceObject);
+        tour?.setImage(result.details); // a new picture: the tour restarts on the wide shot
         limitOrbit(result.kind === 'image');
         const p = result.particles;
         if (particlesOK) {
@@ -470,6 +472,7 @@
 
         checkFpsGuard(now);
         swing(dt);
+        tourTick(dt, now);
         controls.update();
         if (!document.hidden) heartbeatTime += dt;
         const pulse = Heartbeat.scaleAt(heartbeatTime, config.bpm, config.heartbeat, reducedMotion.matches);
@@ -481,7 +484,7 @@
         const wantAscii = config.render === 'ascii';
         asciiOpacity += ((wantAscii ? 1 : 0) - asciiOpacity) * (1 - Math.exp(-dt * 5));
         particleOpacity += ((wantAscii ? 0 : 1) - particleOpacity) * (1 - Math.exp(-dt * (wantAscii ? 2.5 : 4)));
-        particles.sim.uScatter = (wantAscii || now < morphBurstUntil) ? 1 : 0; // gallery: burst out, then re-form on the next image
+        particles.sim.uScatter = (wantAscii || now < morphBurstUntil) ? 1 : (tour ? Tour.breathe(now / 1000, reducedMotion.matches) : 0); // gallery: burst out, then re-form on the next image
         // ponytail: physics pauses once particles are hidden; resumes from the scatter shell.
         if (particleOpacity > 0.01) particles.step(dt, now / 1000);
         particles.material.uniforms.uOpacity.value = particleOpacity;
@@ -546,6 +549,40 @@
     const linkedSource = linked && /^images\/[\w.\-]+\.(png|jpe?g|webp|glb|gltf)$/i.test(linked) ? { url: linked, isModel: isModelName(linked) } : null;
     const start = linkedSource || (saved && saved.source ? saved.source : firstSource);
     let morphBurstUntil = 0;
+
+    // ---------- film tour ----------
+    // Gallery shows get a slow looping camera (engine/tour.js): wide, push in to a detail, pan, pull out,
+    // with a soft orbit; plus a gentle "breathe" scatter. &tour=0 turns it off. User input pauses it for 20 s.
+    const tourBase = new THREE.Vector3(), tourTarget = new THREE.Vector3(), tourSph = new THREE.Spherical();
+    const tourPos = new THREE.Vector3(), tourFromPos = new THREE.Vector3(), tourFromTarget = new THREE.Vector3();
+    let tourLastInput = -1e9, tourBlend = 1, tourWasPaused = true;
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => {
+        window.addEventListener(ev, () => { tourLastInput = performance.now(); }, { passive: true, capture: true });
+    });
+    function tourTick(dt, now) {
+        if (!tour || !sourceObject) return;
+        if (now - tourLastInput < 20000) { tourWasPaused = true; return; } // the user has the camera
+        if (tourWasPaused) { // (re)start: ease from wherever the camera is now
+            tourWasPaused = false; tourBlend = 0;
+            tourFromPos.copy(camera.position); tourFromTarget.copy(controls.target);
+            tourBase.set(0, 0.2, 3.6);
+        }
+        const pose = tour.update(dt);
+        tourTarget.set(pose.pan[0], pose.pan[1], 0);
+        tourSph.setFromVector3(tourBase);
+        tourSph.theta += pose.azimuth;
+        tourSph.phi = THREE.MathUtils.clamp(tourSph.phi - pose.elevation, 0.2, Math.PI - 0.2);
+        tourSph.radius *= pose.dolly;
+        tourPos.setFromSpherical(tourSph).add(tourTarget);
+        if (tourBlend < 1) {
+            tourBlend = Math.min(1, tourBlend + dt / 2.5);
+            const k = Tour.ease(tourBlend);
+            tourPos.lerpVectors(tourFromPos, tourPos, k);
+            tourTarget.lerpVectors(tourFromTarget, tourTarget, k);
+        }
+        camera.position.copy(tourPos);
+        controls.target.copy(tourTarget);
+    }
     const firstLoad = load(start.url, start.isModel);
     // ?gallery=1[&every=SECONDS] cycles gallery/gallery.json (engine/gallery.js); the current image shows until the list arrives.
     if (new URLSearchParams(location.search).get('gallery') === '1' && !linkedSource) {
@@ -557,9 +594,12 @@
             particles.sim.uStiffness = 6; // slower, flowing re-form
         }
         const every = qs.get('every') ? Gallery.parseEvery(qs.get('every')) : 15;
+        // One loop per picture: it finishes wide just before the morph burst (about 3 s before the change).
+        if (qs.get('tour') !== '0') tour = Tour.create({ reduced: reducedMotion.matches, loop: Math.min(40, Math.max(12, every - 3)) });
         Gallery.start({ every, holder: document.getElementById('canvas-holder'), dip: () => config.render === 'ascii', isHidden: () => document.hidden,
             load: async (src) => {
                 await firstLoad;
+                tour?.returnToWide(1.0); // back to the wide shot just before the burst
                 if (morphy && config.render === 'particles') { morphBurstUntil = performance.now() + 1600; await new Promise((r) => setTimeout(r, 1000)); }
                 return load(src, false);
             } });
