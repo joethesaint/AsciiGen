@@ -79,7 +79,7 @@
         return fromDrawable(canvas, particleCount, true);
     }
 
-    const texturePixels = new Map();
+    const texturePixels = new WeakMap(); // weak: the pixel copy goes with the texture
     function textureReader(tex) {
         if (!tex || !tex.image) return null;
         if (!texturePixels.has(tex)) {
