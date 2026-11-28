@@ -848,3 +848,13 @@ header h1 .lm {
     body.sidebar-collapsed #reset-fab { left: 12px; }
     .mode-btn { min-height: 40px; }
 }
+
+/* EVENT (28 Nov): "Tonight's artwork" button; remove with the button after the event. */
+#event-fab {
+    position: fixed; z-index: 100; bottom: 1.5rem; left: 50%; transform: translateX(-50%);
+    padding: 0.6rem 1.1rem; color: var(--weight-primary); font: inherit; font-size: 0.95rem;
+    cursor: pointer; white-space: nowrap;
+}
+#event-fab:hover { background: rgba(230, 230, 220, 0.12); }
+#event-fab:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+@media (max-width: 600px) { #event-fab { bottom: calc(1rem + env(safe-area-inset-bottom)); left: 16px; transform: none; } }
