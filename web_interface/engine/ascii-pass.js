@@ -20,6 +20,7 @@
         uniform float uEdgeOffset;
         uniform float uGlyphCount;
         uniform float uContrast;
+        uniform float uBias;        // brightness shift added after contrast (Auto calibration)
         uniform float uInvert;
         uniform float uColorMode;   // 0 = ink colour, 1 = scene colour
         uniform float uEdges;       // 1 = use line glyphs on strong edges
@@ -52,7 +53,7 @@
 
             vec4 src = cellSample(cell);
             float l = luma(src.rgb) * src.a;
-            l = clamp((l - 0.5) * uContrast + 0.5, 0.0, 1.0);
+            l = clamp((l - 0.5) * uContrast + 0.5 + uBias, 0.0, 1.0);
             if (uInvert > 0.5) l = 1.0 - l;
 
             float glyph = floor(l * (uRampLength - 1.0) + 0.5);
@@ -107,6 +108,7 @@
                     uEdgeOffset: { value: 10 },
                     uGlyphCount: { value: 14 },
                     uContrast: { value: 1.2 },
+                    uBias: { value: 0 },
                     uInvert: { value: 0 },
                     uColorMode: { value: 0 },
                     uEdges: { value: 1 },

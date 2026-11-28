@@ -18,10 +18,13 @@
 
     const config = {
         render: 'ascii', glyphs: 'classic', color: 'mono', sprite: 'dots', motion: 'still',
-        cell: tier.cell, contrast: 130, edges: false, invert: false,
+        auto: true, cell: tier.cell, contrast: 130, bias: 0, edges: false, invert: false,
         heartbeat: false, bpm: 72,
         count: tier.count, size: 10, force: 35, radius: 35, spring: 14, trails: false, orbit: false,
     };
+
+    let show = null;          // live show (engine/show.js), created at the end of this file
+    let keepSettings = false; // set while the show reloads the source, so Auto does not undo its values
 
     // ---------- surviving a lost graphics context ----------
     // Phones reclaim GPU memory from background tabs (and under pressure), which kills
@@ -119,6 +122,20 @@
         }
     }
 
+    // ---------- auto calibration ----------
+    // Keys the user moved by hand; Auto leaves those alone until Auto is switched off and on again.
+    const manual = new Set();
+    let lastStats = null;
+    function autoCalibrate() {
+        if (!config.auto || !lastStats) return;
+        const a = Calibrate.autoCalibrate(lastStats, { width: innerWidth, height: innerHeight });
+        Object.keys(a).forEach((k) => { if (!manual.has(k)) config[k] = a[k]; });
+        if (!manual.has('glyphs')) rebuildAtlas();
+        syncInputs();
+        applyConfig();
+    }
+    const userTouched = (k) => { if (config.auto) manual.add(k); };
+
     function clearLiveSource() {
         sourceCleanup?.();
         sourceCleanup = null;
@@ -136,11 +153,15 @@
             const count = side * side;
             const result = isModel ? await Sources.fromGLB(url, count) : await Sources.fromImage(url, count);
             replaceSource(result);
+            lastStats = result.stats || null;
+            if (keepSettings) keepSettings = false;
+            else { autoCalibrate(); show?.rebase(); }
             statsEl.textContent = `${particlesOK ? (result.particles.luma.length / 1000).toFixed(0) + 'k pts · ' : ''}${(performance.now() - t0).toFixed(0)} ms · ${tier.name} quality`;
             setStatus('');
             hideLoader();
             startFpsGuard();
         } catch (e) {
+            keepSettings = false;
             console.error(e);
             hideLoader();
             setStatus(`${e.message} Try another file.`);
@@ -266,6 +287,7 @@
         const u = ascii.material.uniforms;
         ascii.setCellSize(config.cell);
         u.uContrast.value = config.contrast / 100;
+        u.uBias.value = config.bias / 100;
         u.uColorMode.value = config.color === 'source' ? 1 : 0;
         u.uEdges.value = config.edges ? 1 : 0;
         u.uInvert.value = config.invert ? 1 : 0;
@@ -294,6 +316,7 @@
             btn.addEventListener('click', () => {
                 group.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b === btn));
                 config[group.dataset.group] = btn.dataset.value;
+                userTouched(group.dataset.group);
                 if (group.dataset.group === 'glyphs') rebuildAtlas();
                 applyConfig();
             });
@@ -305,6 +328,8 @@
         const el = document.getElementById(id);
         el.addEventListener('input', () => {
             config[id] = Number(el.value);
+            userTouched(id);
+            if (id === 'contrast') config.bias = 0; // hand-set contrast: drop Auto's brightness shift
             paintFill(el);
             if (id === 'count' || id === 'cell') userSetQuality = true;
             applyConfig();
@@ -317,7 +342,7 @@
         document.querySelectorAll('[data-group]').forEach((g) => {
             g.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.value === config[g.dataset.group]));
         });
-        ['edges', 'invert', 'orbit', 'trails', 'heartbeat'].forEach((id) => {
+        ['auto', 'edges', 'invert', 'orbit', 'trails', 'heartbeat'].forEach((id) => {
             const el = document.getElementById(id);
             if (el.checked !== config[id]) { el.checked = config[id]; el.dispatchEvent(new Event('change')); }
         });
@@ -332,6 +357,13 @@
     ['edges', 'invert', 'orbit', 'trails', 'heartbeat'].forEach((id) => {
         const el = document.getElementById(id);
         el.addEventListener('change', () => { config[id] = el.checked; applyConfig(); });
+    });
+    // Both the user's own toggles and programmatic syncs dispatch 'change'; only real clicks count as manual.
+    ['edges', 'invert'].forEach((id) => document.getElementById(id).addEventListener('click', () => userTouched(id)));
+    document.getElementById('auto').addEventListener('change', (e) => {
+        config.auto = e.target.checked;
+        manual.clear();
+        autoCalibrate();
     });
 
     // A flat image only reads from the front, so its orbit is kept within ±65° of head-on.
@@ -356,6 +388,7 @@
     // instead of stalling at one; a sine eases it at both ends. It picks up from
     // wherever the camera is, and pauses while the user is dragging.
     let swingPhase = null;
+    let swingAmpScale = 1, swingSpeedScale = 1; // the live show uses a gentler, narrower swing
     let userOrbiting = false;
     controls.addEventListener('start', () => { userOrbiting = true; });
     controls.addEventListener('end', () => { userOrbiting = false; swingPhase = null; });
@@ -363,11 +396,11 @@
     const swingOffset = new THREE.Vector3();
     function swing(dt) {
         if (!(config.orbit && isFlat) || userOrbiting) { if (!config.orbit) swingPhase = null; return; }
-        const amp = FLAT_RANGE * 0.96; // stop just short of perfectly edge-on, where the image vanishes
+        const amp = FLAT_RANGE * 0.96 * swingAmpScale; // stop just short of perfectly edge-on, where the image vanishes
         swingOffset.copy(camera.position).sub(controls.target);
         swingSpherical.setFromVector3(swingOffset);
         if (swingPhase === null) swingPhase = Math.asin(THREE.MathUtils.clamp(swingSpherical.theta / amp, -1, 1));
-        swingPhase += dt * 0.45; // about 14 s per full swing
+        swingPhase += dt * 0.45 * swingSpeedScale; // about 14 s per full swing
         swingSpherical.theta = amp * Math.sin(swingPhase);
         swingOffset.setFromSpherical(swingSpherical);
         camera.position.copy(controls.target).add(swingOffset);
@@ -468,6 +501,7 @@
 
         checkFpsGuard(now);
         swing(dt);
+        showTick(dt, now);
         controls.update();
         if (!document.hidden) heartbeatTime += dt;
         const pulse = Heartbeat.scaleAt(heartbeatTime, config.bpm, config.heartbeat, reducedMotion.matches);
@@ -560,5 +594,74 @@
     document.addEventListener('visibilitychange', keepAwake);
     ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, keepAwake, { passive: true }));
 
-    window.PointGen = { config, load, renderer, camera, debug, particles, device }; // console access while developing
+    // ---------- live show ----------
+    // A wandering camera and slowly changing settings (see engine/show.js). On with ?show=1, or
+    // after 60 s with no input. Any input pauses it; it resumes after 20 s idle. ?seed=N replays a show.
+    const params = new URLSearchParams(location.search);
+    const showEl = document.getElementById('show');
+    let showEnabled = params.get('show') === '1', userDisabled = false, showRunning = false;
+    let lastInput = showEnabled ? -1e9 : performance.now();
+    showEl.checked = showEnabled;
+    show = Show.create({
+        config,
+        seed: params.has('seed') ? Show.seedFrom(params.get('seed')) : (Date.now() >>> 0),
+        env: { particlesOK: () => particlesOK, countCap: () => tier.count },
+        hooks: {
+            frame() {
+                ascii.setCellSize(config.cell);
+                ascii.material.uniforms.uContrast.value = config.contrast / 100;
+                particles.material.uniforms.uSize.value = config.size / 1000;
+            },
+            commit() { syncInputs(); applyConfig(); },
+            rebuildAtlas,
+            reload() { keepSettings = true; reloadSource(); },
+        },
+    });
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => {
+        window.addEventListener(ev, () => { lastInput = performance.now(); }, { passive: true, capture: true });
+    });
+    showEl.addEventListener('change', () => { showEnabled = showEl.checked; userDisabled = !showEnabled; });
+
+    const showApplied = new THREE.Vector3(), showWant = new THREE.Vector3(), showOff = new THREE.Vector3();
+    let showBaseLen = 3.6, showPrevOrbit = false, showSyncAt = 0;
+    function showTick(dt, now) {
+        const idle = (now - lastInput) / 1000;
+        if (!showEnabled && !userDisabled && idle > 60) { showEnabled = true; showEl.checked = true; }
+        const want = showEnabled && idle >= 20 && !document.hidden && sourceObject;
+        if (want && !showRunning) {
+            showRunning = true;
+            show.rebase(); // wander around whatever the settings are now
+            showPrevOrbit = config.orbit; config.orbit = true; // the orbit/swing does the rotation
+            swingAmpScale = 0.6; swingSpeedScale = 0.5; swingPhase = null; // about +-52 deg, 28 s per swing: the picture never goes edge-on
+            showBaseLen = camera.position.distanceTo(controls.target);
+            showApplied.set(0, 0, 0);
+            syncInputs(); applyConfig();
+        } else if (!want && showRunning) {
+            showRunning = false;
+            show.pause();
+            config.orbit = showPrevOrbit; swingPhase = null; swingAmpScale = 1; swingSpeedScale = 1;
+            syncInputs(); applyConfig();
+        }
+        if (!showRunning) return;
+        const pose = show.update(dt);
+        // Pan by moving camera and target together; dolly by rescaling the distance.
+        showWant.set(pose.pan[0], pose.pan[1], 0);
+        showOff.copy(showWant).sub(showApplied);
+        showApplied.copy(showWant);
+        camera.position.add(showOff); controls.target.add(showOff);
+        showOff.copy(camera.position).sub(controls.target).setLength(showBaseLen * pose.dolly);
+        camera.position.copy(controls.target).add(showOff);
+        if (now - showSyncAt > 250) { // keep the visible sliders in step with the eased values
+            showSyncAt = now;
+            ['cell', 'contrast', 'size'].forEach((id) => {
+                const el = document.getElementById(id); el.value = config[id]; paintFill(el);
+            });
+            document.querySelectorAll('[data-out]').forEach((el) => {
+                const k = el.dataset.out;
+                if (k === 'cell' || k === 'contrast' || k === 'size') el.textContent = k === 'contrast' ? (config[k] / 100).toFixed(1) : config[k];
+            });
+        }
+    }
+
+    window.PointGen = { show, showState: () => ({ enabled: showEnabled, running: showRunning }), config, load, renderer, camera, debug, particles, device }; // console access while developing
 })();

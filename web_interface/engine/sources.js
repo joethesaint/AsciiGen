@@ -53,8 +53,11 @@
             positions[i * 3 + 1] = (0.5 - s.py[i] / px.height) * h;
             positions[i * 3 + 2] = (s.luma[i] - 0.5) * 0.15; // slight relief so orbiting shows depth
         }
+        // Picture statistics for Auto calibration (engine/calibrate.js), from a ~256 px copy.
+        let stats = null;
+        try { const sm = pixelsOf(img, 256); stats = Calibrate.imageStats(sm.data, sm.width, sm.height); } catch (e) { /* tainted canvas */ }
         return {
-            kind: 'image', object, particles: { positions, colors: s.rgb, luma: s.luma },
+            kind: 'image', stats, object, particles: { positions, colors: s.rgb, luma: s.luma },
             tick: live ? () => { texture.needsUpdate = true; } : null,
         };
     }
