@@ -232,3 +232,6 @@ test_debug*.js
 test_debug*.py
 test_dummy.png
 test_logs.py
+
+# Drive gallery photos are site content (scripts/sync-drive.mjs), not junk
+!web_interface/gallery/*.jpg

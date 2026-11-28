@@ -481,7 +481,7 @@
         const wantAscii = config.render === 'ascii';
         asciiOpacity += ((wantAscii ? 1 : 0) - asciiOpacity) * (1 - Math.exp(-dt * 5));
         particleOpacity += ((wantAscii ? 0 : 1) - particleOpacity) * (1 - Math.exp(-dt * (wantAscii ? 2.5 : 4)));
-        particles.sim.uScatter = wantAscii ? 1 : 0;
+        particles.sim.uScatter = (wantAscii || now < morphBurstUntil) ? 1 : 0; // gallery: burst out, then re-form on the next image
         // ponytail: physics pauses once particles are hidden; resumes from the scatter shell.
         if (particleOpacity > 0.01) particles.step(dt, now / 1000);
         particles.material.uniforms.uOpacity.value = particleOpacity;
@@ -545,11 +545,24 @@
     const linked = new URLSearchParams(location.search).get('image');
     const linkedSource = linked && /^images\/[\w.\-]+\.(png|jpe?g|webp|glb|gltf)$/i.test(linked) ? { url: linked, isModel: isModelName(linked) } : null;
     const start = linkedSource || (saved && saved.source ? saved.source : firstSource);
+    let morphBurstUntil = 0;
     const firstLoad = load(start.url, start.isModel);
     // ?gallery=1[&every=SECONDS] cycles gallery/gallery.json (engine/gallery.js); the current image shows until the list arrives.
     if (new URLSearchParams(location.search).get('gallery') === '1' && !linkedSource) {
         const qs = new URLSearchParams(location.search);
-        Gallery.start({ every: Gallery.parseEvery(qs.get('every')), holder: document.getElementById('canvas-holder'), dip: () => config.render === 'ascii', isHidden: () => document.hidden, load: async (src) => { await firstLoad; return load(src, false); } });
+        // Lots of morph: gallery shows run in particle mode with a soft spring, and every change bursts the cloud out and re-forms it.
+        const morphy = qs.get('morph') !== '0' && particlesOK;
+        if (morphy) {
+            firstLoad.then(() => { const b = document.querySelector('[data-group=render] [data-value=particles]'); if (b && !b.disabled && config.render !== 'particles') b.click(); });
+            particles.sim.uStiffness = 6; // slower, flowing re-form
+        }
+        const every = qs.get('every') ? Gallery.parseEvery(qs.get('every')) : 15;
+        Gallery.start({ every, holder: document.getElementById('canvas-holder'), dip: () => config.render === 'ascii', isHidden: () => document.hidden,
+            load: async (src) => {
+                await firstLoad;
+                if (morphy && config.render === 'particles') { morphBurstUntil = performance.now() + 1600; await new Promise((r) => setTimeout(r, 1000)); }
+                return load(src, false);
+            } });
     }
     requestAnimationFrame(frame);
 
