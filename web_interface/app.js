@@ -580,5 +580,5 @@
     document.addEventListener('visibilitychange', keepAwake);
     ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, keepAwake, { passive: true }));
 
-    window.PointGen = { config, load, renderer, camera, debug, particles, device }; // console access while developing
+    window.PointGen = { config, load, renderer, camera, debug, particles, device, get source() { return source; }, get sourceObject() { return sourceObject; } }; // console access while developing
 })();
