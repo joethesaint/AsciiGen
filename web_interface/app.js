@@ -136,7 +136,7 @@
             const count = side * side;
             const result = isModel ? await Sources.fromGLB(url, count) : await Sources.fromImage(url, count);
             replaceSource(result);
-            statsEl.textContent = `${particlesOK ? (p.luma.length / 1000).toFixed(0) + 'k pts · ' : ''}${(performance.now() - t0).toFixed(0)} ms · ${tier.name} quality`;
+            statsEl.textContent = `${particlesOK ? (result.particles.luma.length / 1000).toFixed(0) + 'k pts · ' : ''}${(performance.now() - t0).toFixed(0)} ms · ${tier.name} quality`;
             setStatus('');
             hideLoader();
             startFpsGuard();
@@ -538,7 +538,11 @@
 
     // The bust GLB is 28.7 MB; phones and mid/low devices start on the 0.6 MB image instead.
     const firstSource = keepFrames ? { url: 'images/3d_outline.glb', isModel: true } : { url: 'images/roman_bust.png', isModel: false };
-    const start = saved && saved.source ? saved.source : firstSource;
+    // ?image=images/<file> opens straight on one of this site's own images (a shareable link, e.g. for an event).
+    // Only paths inside images/ are accepted, so the link can't point the page at another site.
+    const linked = new URLSearchParams(location.search).get('image');
+    const linkedSource = linked && /^images\/[\w.\-]+\.(png|jpe?g|webp|glb|gltf)$/i.test(linked) ? { url: linked, isModel: isModelName(linked) } : null;
+    const start = linkedSource || (saved && saved.source ? saved.source : firstSource);
     load(start.url, start.isModel);
     requestAnimationFrame(frame);
 
