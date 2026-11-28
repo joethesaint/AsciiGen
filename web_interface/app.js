@@ -564,6 +564,12 @@
     ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => {
         window.addEventListener(ev, () => { tourLastInput = performance.now(); }, { passive: true, capture: true });
     });
+    // Hand the camera to the user on remote/arrow input ('remote-interact', dispatched by the gallery code)
+    // and when OrbitControls starts a drag, zoom or pan.
+    const tourHandOver = () => { tourLastInput = performance.now(); };
+    window.addEventListener('remote-interact', tourHandOver);
+    document.addEventListener('remote-interact', tourHandOver);
+    controls.addEventListener('start', tourHandOver);
     // Start/stop from anywhere (a show button, the tour button, the T key, the Source menu):
     //   PointGen.tour.start() / .stop() / .toggle() / .active, and .showChanged(true|false) when a Show starts or stops.
     // The choice made with the button is remembered (localStorage). With a Show running, the tour joins it
