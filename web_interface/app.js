@@ -561,13 +561,36 @@
     ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => {
         window.addEventListener(ev, () => { tourLastInput = performance.now(); }, { passive: true, capture: true });
     });
-    // Start/stop from anywhere (a show button): window.PointGen.tour.start([loopSeconds]) / .stop() / .active.
-    // Starting works on the picture that is showing now; stopping eases nothing, it just frees the camera (R resets the view).
+    // Start/stop from anywhere (a show button, the tour button, the T key, the Source menu):
+    //   PointGen.tour.start() / .stop() / .toggle() / .active, and .showChanged(true|false) when a Show starts or stops.
+    // The choice made with the button is remembered (localStorage). With a Show running, the tour joins it
+    // unless it was switched off by hand.
+    const TOUR_KEY = 'pointgen.tour';
+    const tourPref = () => { try { return localStorage.getItem(TOUR_KEY); } catch (_) { return null; } }; // '1' | '0' | null
+    const saveTourPref = (v) => { try { localStorage.setItem(TOUR_KEY, v); } catch (_) { /* storage blocked */ } };
+    let tourLoop = 40, tourWithShow = false;
+    const tourFab = document.getElementById('tour-fab'), tourMenu = document.querySelector('#tour-menu span');
+    function syncTourUI() {
+        const on = !!tour;
+        tourFab.textContent = on ? '■ Stop tour' : '🎬 Tour';
+        tourFab.setAttribute('aria-pressed', String(on));
+        if (tourMenu) tourMenu.textContent = on ? 'Stop film tour' : 'Film tour';
+    }
     const tourControl = {
-        start(loop = 40) { tour = Tour.create({ reduced: reducedMotion.matches, loop }); tourWasPaused = true; tourLastInput = -1e9; if (sourceObject) tour.setImage(lastDetails); },
-        stop() { tour = null; },
+        start(loop = tourLoop) { tour = Tour.create({ reduced: reducedMotion.matches, loop }); tourWasPaused = true; tourLastInput = -1e9; if (sourceObject) tour.setImage(lastDetails); syncTourUI(); },
+        stop() { tour = null; syncTourUI(); },
+        toggle() { if (tour) tourControl.stop(); else tourControl.start(); saveTourPref(tour ? '1' : '0'); },
+        showChanged(active) {
+            if (active && !tour && tourPref() !== '0') { tourWithShow = true; tourControl.start(); }
+            else if (!active && tourWithShow) { tourWithShow = false; tourControl.stop(); }
+        },
         get active() { return !!tour; },
     };
+    tourFab.addEventListener('click', tourControl.toggle);
+    document.getElementById('tour-menu').addEventListener('click', tourControl.toggle);
+    window.addEventListener('keydown', (e) => {
+        if ((e.key === 't' || e.key === 'T') && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) tourControl.toggle();
+    });
 
     function tourTick(dt, now) {
         if (!tour || !sourceObject) return;
@@ -605,7 +628,10 @@
         }
         const every = qs.get('every') ? Gallery.parseEvery(qs.get('every')) : 15;
         // One loop per picture: it finishes wide just before the morph burst (about 3 s before the change).
-        if (qs.get('tour') !== '0') tour = Tour.create({ reduced: reducedMotion.matches, loop: Math.min(40, Math.max(12, every - 3)) });
+        tourLoop = Math.min(40, Math.max(12, every - 3));
+        // On by default here; &tour=0 / &tour=1 in the link wins, else the remembered button choice.
+        const tq = qs.get('tour');
+        if (tq !== null ? tq !== '0' : tourPref() !== '0') tourControl.start();
         Gallery.start({ every, holder: document.getElementById('canvas-holder'), dip: () => config.render === 'ascii', isHidden: () => document.hidden,
             load: async (src) => {
                 await firstLoad;
@@ -614,6 +640,8 @@
                 return load(src, false);
             } });
     }
+    if (!tour && tourPref() === '1' && new URLSearchParams(location.search).get('gallery') !== '1') tourControl.start(); // remembered choice
+    syncTourUI();
     requestAnimationFrame(frame);
 
     // Keep the screen awake while the page is showing (a TV or phone on display, like a video does).
