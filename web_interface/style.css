@@ -887,3 +887,17 @@ body.fs:not(.fs-show) :is(.ui-overlay, #sidebar, #sidebar-toggle, #reset-fab, #f
 }
 .morph-item:focus-visible { box-shadow: inset 0 0 0 3px var(--accent-color); }
 body.tv .mode-btn, body.tv .btn, body.tv .morph-item, body.tv .morph-pill { min-height: 56px; font-size: 1.05rem; }
+
+/* First tap for ?gallery=1: one big target (works with a TV remote's OK key) covering the screen. */
+#first-tap {
+    position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 1rem; width: 100%; border: 0; border-radius: 0; background: rgba(10, 11, 12, 0.78);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    color: var(--weight-primary); font: inherit; cursor: pointer; text-align: center; padding: 2rem;
+}
+#first-tap[hidden] { display: none; }
+#first-tap .first-tap-title { font-size: clamp(1.6rem, 5vw, 3.2rem); letter-spacing: 0.02em; animation: first-tap-pulse 2.4s ease-in-out infinite; }
+#first-tap .first-tap-sub { font-size: clamp(0.95rem, 2vw, 1.3rem); opacity: 0.7; }
+#first-tap:focus-visible { outline: 4px solid var(--accent-color); outline-offset: -12px; }
+@keyframes first-tap-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { #first-tap .first-tap-title { animation: none; } }
