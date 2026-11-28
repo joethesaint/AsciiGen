@@ -18,7 +18,7 @@
 
     const config = {
         render: 'ascii', glyphs: 'classic', color: 'mono', sprite: 'dots', motion: 'still',
-        cell: tier.cell, contrast: 130, edges: false, invert: false,
+        auto: true, cell: tier.cell, contrast: 130, bias: 0, edges: false, invert: false,
         heartbeat: false, bpm: 72,
         count: tier.count, size: 10, force: 35, radius: 35, spring: 14, trails: false, orbit: false,
     };
@@ -119,6 +119,20 @@
         }
     }
 
+    // ---------- auto calibration ----------
+    // Keys the user moved by hand; Auto leaves those alone until Auto is switched off and on again.
+    const manual = new Set();
+    let lastStats = null;
+    function autoCalibrate() {
+        if (!config.auto || !lastStats) return;
+        const a = Calibrate.autoCalibrate(lastStats, { width: innerWidth, height: innerHeight });
+        Object.keys(a).forEach((k) => { if (!manual.has(k)) config[k] = a[k]; });
+        if (!manual.has('glyphs')) rebuildAtlas();
+        syncInputs();
+        applyConfig();
+    }
+    const userTouched = (k) => { if (config.auto) manual.add(k); };
+
     function clearLiveSource() {
         sourceCleanup?.();
         sourceCleanup = null;
@@ -136,6 +150,8 @@
             const count = side * side;
             const result = isModel ? await Sources.fromGLB(url, count) : await Sources.fromImage(url, count);
             replaceSource(result);
+            lastStats = result.stats || null;
+            autoCalibrate();
             statsEl.textContent = `${particlesOK ? (result.particles.luma.length / 1000).toFixed(0) + 'k pts · ' : ''}${(performance.now() - t0).toFixed(0)} ms · ${tier.name} quality`;
             setStatus('');
             hideLoader();
@@ -266,6 +282,7 @@
         const u = ascii.material.uniforms;
         ascii.setCellSize(config.cell);
         u.uContrast.value = config.contrast / 100;
+        u.uBias.value = config.bias / 100;
         u.uColorMode.value = config.color === 'source' ? 1 : 0;
         u.uEdges.value = config.edges ? 1 : 0;
         u.uInvert.value = config.invert ? 1 : 0;
@@ -294,6 +311,7 @@
             btn.addEventListener('click', () => {
                 group.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b === btn));
                 config[group.dataset.group] = btn.dataset.value;
+                userTouched(group.dataset.group);
                 if (group.dataset.group === 'glyphs') rebuildAtlas();
                 applyConfig();
             });
@@ -305,6 +323,8 @@
         const el = document.getElementById(id);
         el.addEventListener('input', () => {
             config[id] = Number(el.value);
+            userTouched(id);
+            if (id === 'contrast') config.bias = 0; // hand-set contrast: drop Auto's brightness shift
             paintFill(el);
             if (id === 'count' || id === 'cell') userSetQuality = true;
             applyConfig();
@@ -317,7 +337,7 @@
         document.querySelectorAll('[data-group]').forEach((g) => {
             g.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.value === config[g.dataset.group]));
         });
-        ['edges', 'invert', 'orbit', 'trails', 'heartbeat'].forEach((id) => {
+        ['auto', 'edges', 'invert', 'orbit', 'trails', 'heartbeat'].forEach((id) => {
             const el = document.getElementById(id);
             if (el.checked !== config[id]) { el.checked = config[id]; el.dispatchEvent(new Event('change')); }
         });
@@ -332,6 +352,13 @@
     ['edges', 'invert', 'orbit', 'trails', 'heartbeat'].forEach((id) => {
         const el = document.getElementById(id);
         el.addEventListener('change', () => { config[id] = el.checked; applyConfig(); });
+    });
+    // Both the user's own toggles and programmatic syncs dispatch 'change'; only real clicks count as manual.
+    ['edges', 'invert'].forEach((id) => document.getElementById(id).addEventListener('click', () => userTouched(id)));
+    document.getElementById('auto').addEventListener('change', (e) => {
+        config.auto = e.target.checked;
+        manual.clear();
+        autoCalibrate();
     });
 
     // A flat image only reads from the front, so its orbit is kept within ±65° of head-on.

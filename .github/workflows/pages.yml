@@ -39,7 +39,7 @@ jobs:
 
       - name: Run engine unit tests
         working-directory: web_interface
-        run: node --test tests/engine.test.js tests/device.test.js
+        run: node --test tests/engine.test.js tests/device.test.js tests/calibrate.test.js
 
       - name: Stage site (drop dev-only files)
         run: |
