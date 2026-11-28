@@ -6,8 +6,6 @@
  * pull back out to wide, with a soft orbit throughout. Every move is eased (zero speed at the start
  * and end of each shot), so the camera never jerks. Pure maths: app.js applies the pose.
  *
- * It also gives a gentle "breathe" scatter value (about 0.3, every ~6 s) so the particle cloud
- * keeps re-forming between the bigger morph bursts.
  */
 (function (root) {
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -82,15 +80,6 @@
         return { pan, dolly, azimuth: 0.3 * orbit * Math.sin(w), elevation: 0.07 * orbit * Math.sin(2 * w + 1) };
     }
 
-    /** Gentle partial scatter for particle mode: a soft 0..0.3 pulse about every 6 s (10 s, 0.15 if reduced). */
-    function breathe(t, reduced) {
-        const period = reduced ? 10 : 6, amp = reduced ? 0.15 : 0.3;
-        const ph = (((t % period) + period) % period) / period;
-        if (ph > 0.5) return 0; // out and back in the first half, then rest
-        const s = Math.sin(Math.PI * (ph / 0.5));
-        return amp * s * s;
-    }
-
     /**
      * The tour (loop = seconds per picture; gallery passes its interval minus the morph time). Call setImage() on each load, returnToWide() just before the next morph burst, and
      * update(dt) every frame; update returns the pose, blended so it never jumps.
@@ -134,7 +123,7 @@
         };
     }
 
-    const api = { pickDetails, poseAt, breathe, shots, create, ease };
+    const api = { pickDetails, poseAt, shots, create, ease };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.Tour = api;
 })(this);

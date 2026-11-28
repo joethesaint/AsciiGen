@@ -63,17 +63,6 @@ test('push-in actually zooms in on the detail; reduced motion is gentler', () =>
     assert.ok(maxAz2 < maxAz / 2);
 });
 
-test('breathe is a soft pulse up to 0.3 about every 6 s, and never negative', () => {
-    let max = 0, peaks = 0, prev = 0, prev2 = 0;
-    for (let t = 0; t < 60; t += 0.05) {
-        const v = Tour.breathe(t, false); assert.ok(v >= 0 && v <= 0.3 + 1e-9); max = Math.max(max, v);
-        if (prev > prev2 && prev > v && prev > 0.1) peaks++;
-        prev2 = prev; prev = v;
-    }
-    assert.ok(max > 0.29); assert.strictEqual(peaks, 10);
-    assert.ok(Tour.breathe(1.2, true) <= 0.15 + 1e-9);
-});
-
 test('tour: new image fades in from the old pose; returnToWide eases back without jumps', () => {
     const tour = Tour.create({});
     tour.setImage(D);

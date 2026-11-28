@@ -486,7 +486,7 @@
         const wantAscii = config.render === 'ascii';
         asciiOpacity += ((wantAscii ? 1 : 0) - asciiOpacity) * (1 - Math.exp(-dt * 5));
         particleOpacity += ((wantAscii ? 0 : 1) - particleOpacity) * (1 - Math.exp(-dt * (wantAscii ? 2.5 : 4)));
-        particles.sim.uScatter = (wantAscii || now < morphBurstUntil) ? 1 : (tour ? Tour.breathe(now / 1000, reducedMotion.matches) : 0); // gallery: burst out, then re-form on the next image
+        particles.sim.uScatter = (wantAscii || now < morphBurstUntil) ? 1 : 0; // gallery: burst out, then re-form on the next image
         // ponytail: physics pauses once particles are hidden; resumes from the scatter shell.
         if (particleOpacity > 0.01) particles.step(dt, now / 1000);
         particles.material.uniforms.uOpacity.value = particleOpacity;
@@ -554,7 +554,7 @@
 
     // ---------- film tour ----------
     // Gallery shows get a slow looping camera (engine/tour.js): wide, push in to a detail, pan, pull out,
-    // with a soft orbit; plus a gentle "breathe" scatter. &tour=0 turns it off. User input pauses it for 20 s.
+    // with a soft orbit. &tour=0 turns it off. User input pauses it for 20 s.
     const tourBase = new THREE.Vector3(), tourTarget = new THREE.Vector3(), tourSph = new THREE.Spherical();
     const tourPos = new THREE.Vector3(), tourFromPos = new THREE.Vector3(), tourFromTarget = new THREE.Vector3();
     let tourLastInput = -1e9, tourBlend = 1, tourWasPaused = true;
@@ -576,11 +576,62 @@
         tourFab.setAttribute('aria-pressed', String(on));
         if (tourMenu) tourMenu.textContent = on ? 'Stop film tour' : 'Film tour';
     }
+    // Full screen plus keep-awake, so a TV does not sleep or show the browser's chrome during a tour.
+    const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+    function enterFullscreen() { // must run inside a click or key handler
+        const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (!f) return;
+        try { const r = f.call(el); if (r && r.catch) r.catch(() => {}); } catch (_) { /* refused */ }
+    }
+    function exitFullscreen() {
+        const f = document.exitFullscreen || document.webkitExitFullscreen;
+        if (!fsElement() || !f) return;
+        try { const r = f.call(document); if (r && r.catch) r.catch(() => {}); } catch (_) { /* ignore */ }
+    }
+    // Wake Lock where the browser has it; elsewhere (TVs, older browsers) a tiny muted looping video,
+    // which keeps the screen on the way a playing video does. Runs while the tour or a Show runs.
+    const awakeUsers = new Set();
+    let awakeVideo = null;
+    function updateAwake() {
+        if (awakeUsers.size) {
+            keepAwake();
+            if (!awakeVideo) {
+                awakeVideo = document.createElement('video');
+                awakeVideo.muted = true; awakeVideo.loop = true; awakeVideo.playsInline = true; awakeVideo.setAttribute('playsinline', '');
+                awakeVideo.setAttribute('aria-hidden', 'true');
+                awakeVideo.style.cssText = 'position:fixed;width:2px;height:2px;left:0;top:0;opacity:0.01;pointer-events:none;';
+                awakeVideo.innerHTML = '<source src="media/keepawake.webm" type="video/webm"><source src="media/keepawake.mp4" type="video/mp4">';
+                document.body.appendChild(awakeVideo);
+            }
+            const r = awakeVideo.play(); if (r && r.catch) r.catch(() => {}); // blocked until a gesture; retried on the next start
+        } else if (awakeVideo) awakeVideo.pause();
+    }
+    // In full screen the controls fade away and come back for 3 s on a mouse move, tap or key.
+    let chromeTimer = 0;
+    function revealChrome() {
+        if (!fsElement()) return;
+        document.body.classList.add('fs-show');
+        clearTimeout(chromeTimer);
+        chromeTimer = setTimeout(() => document.body.classList.remove('fs-show'), 3000);
+    }
+    function onFullscreenChange() {
+        document.body.classList.toggle('fs', !!fsElement());
+        document.body.classList.remove('fs-show');
+        if (fsElement()) { setTimeout(keepAwake, 0); revealChrome(); } // the lock is dropped on some mode changes: take it again
+    }
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, onFullscreenChange));
+    ['pointermove', 'pointerdown', 'touchstart', 'keydown'].forEach((ev) => window.addEventListener(ev, revealChrome, { passive: true }));
+    document.getElementById('fs-fab').addEventListener('click', () => (fsElement() ? exitFullscreen() : enterFullscreen()));
+
     const tourControl = {
-        start(loop = tourLoop) { tour = Tour.create({ reduced: reducedMotion.matches, loop }); tourWasPaused = true; tourLastInput = -1e9; if (sourceObject) tour.setImage(lastDetails); syncTourUI(); },
-        stop() { tour = null; syncTourUI(); },
-        toggle() { if (tour) tourControl.stop(); else tourControl.start(); saveTourPref(tour ? '1' : '0'); },
+        start(loop = tourLoop) { tour = Tour.create({ reduced: reducedMotion.matches, loop }); tourWasPaused = true; tourLastInput = -1e9; if (sourceObject) tour.setImage(lastDetails); awakeUsers.add('tour'); setTimeout(updateAwake, 0); syncTourUI(); },
+        stop() { tour = null; awakeUsers.delete('tour'); updateAwake(); syncTourUI(); },
+        toggle() {
+            if (tour) { tourControl.stop(); exitFullscreen(); } else { enterFullscreen(); tourControl.start(); } // the click/key is the gesture full screen needs
+            saveTourPref(tour ? '1' : '0'); },
         showChanged(active) {
+            if (active) awakeUsers.add('show'); else awakeUsers.delete('show');
+            updateAwake();
             if (active && !tour && tourPref() !== '0') { tourWithShow = true; tourControl.start(); }
             else if (!active && tourWithShow) { tourWithShow = false; tourControl.stop(); }
         },

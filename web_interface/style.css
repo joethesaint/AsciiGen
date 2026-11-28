@@ -855,12 +855,15 @@ header h1 .lm {
     position: fixed; z-index: 100; bottom: 1.5rem; left: 50%; transform: translateX(-50%);
     display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 0.6rem; max-width: calc(100vw - 2rem);
 }
-#event-fab, #tour-fab {
+#event-fab, #tour-fab, #fs-fab {
     padding: 0.6rem 1.1rem; color: var(--weight-primary); font: inherit; font-size: 0.95rem;
     cursor: pointer; white-space: nowrap;
 }
-#event-fab:hover, #tour-fab:hover { background: rgba(230, 230, 220, 0.12); }
-#event-fab:focus-visible, #tour-fab:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+#event-fab:hover, #tour-fab:hover, #fs-fab:hover { background: rgba(230, 230, 220, 0.12); }
+#event-fab:focus-visible, #tour-fab:focus-visible, #fs-fab:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+/* Full screen: controls fade out and return for 3 s on movement (body.fs-show, see app.js). */
+.ui-overlay, #sidebar, #sidebar-toggle, #reset-fab, #fab-dock { transition: opacity 0.5s ease; }
+body.fs:not(.fs-show) :is(.ui-overlay, #sidebar, #sidebar-toggle, #reset-fab, #fab-dock) { opacity: 0; pointer-events: none; }
 #tour-fab[aria-pressed="true"] { border-color: var(--accent-color); }
 @media (max-width: 600px) {
     #fab-dock { bottom: calc(1rem + env(safe-area-inset-bottom)); left: 16px; right: 150px; transform: none; max-width: none; justify-content: flex-start; }
