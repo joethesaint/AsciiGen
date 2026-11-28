@@ -29,7 +29,7 @@
 
     function init({ controls, camera, canvas, show = () => root.Show, doc = document, step = 0.12, zoomStep = 1.15 }) {
         controls.rotateSpeed = 0.6; controls.zoomSpeed = 0.6; controls.panSpeed = 0.6; controls.dampingFactor = 0.08; // gentle for a remote
-        const interact = (fn) => { controls.dispatchEvent({ type: 'start' }); fn(); controls.update(); controls.dispatchEvent({ type: 'end' }); doc.defaultView.dispatchEvent(new Event('remote-interact')); };
+        const interact = (fn) => { controls.dispatchEvent({ type: 'start' }); fn(); controls.update(); controls.dispatchEvent({ type: 'end' }); };
         const THREE_ = root.THREE;
         function orbit(dtheta, dphi) {
             const off = camera.position.clone().sub(controls.target);
@@ -55,8 +55,10 @@
         const isControl = (el) => el && el !== doc.body && el !== canvas && el !== doc.documentElement;
         const isField = (el) => el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.type !== 'button' && el.type !== 'checkbox'; // sliders etc keep their own arrows
 
+        const win = doc.defaultView, ping = () => win.dispatchEvent(new Event('remote-interact'));
         doc.addEventListener('keydown', (e) => {
             if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (ARROWS[e.key] || e.key === 'Enter' || e.key === 'Escape' || /^(\+|=|-|_|PageUp|PageDown)$/.test(e.key)) ping(); // any remote/arrow/OK input
             const a = doc.activeElement;
             if (isField(a)) { if (e.key === 'Escape') a.blur(); return; }
             const arrow = ARROWS[e.key];
