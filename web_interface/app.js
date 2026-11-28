@@ -486,10 +486,11 @@
         const wantAscii = config.render === 'ascii';
         asciiOpacity += ((wantAscii ? 1 : 0) - asciiOpacity) * (1 - Math.exp(-dt * 5));
         particleOpacity += ((wantAscii ? 0 : 1) - particleOpacity) * (1 - Math.exp(-dt * (wantAscii ? 2.5 : 4)));
-        particles.sim.uScatter = (wantAscii || now < morphBurstUntil) ? 1 : 0; // gallery: burst out, then re-form on the next image
+        const morphScatter = morphs.update(now); // gallery show: breathe + varied transitions (engine/morphs.js)
+        particles.sim.uScatter = wantAscii ? 1 : morphScatter;
         // ponytail: physics pauses once particles are hidden; resumes from the scatter shell.
         if (particleOpacity > 0.01) particles.step(dt, now / 1000);
-        particles.material.uniforms.uOpacity.value = particleOpacity;
+        particles.material.uniforms.uOpacity.value = particleOpacity * morphs.opacity;
         ascii.material.uniforms.uOpacity.value = asciiOpacity;
 
         renderer.setRenderTarget(null);
@@ -550,7 +551,9 @@
     const linked = new URLSearchParams(location.search).get('image');
     const linkedSource = linked && /^images\/[\w.\-]+\.(png|jpe?g|webp|glb|gltf)$/i.test(linked) ? { url: linked, isModel: isModelName(linked) } : null;
     const start = linkedSource || (saved && saved.source ? saved.source : firstSource);
-    let morphBurstUntil = 0;
+    // Show morphs; idle (scatter 0) unless the gallery show starts them. window.Show.active === false pauses them.
+    const morphs = Morphs.create({ sim: particles.sim, reducedMotion: () => reducedMotion.matches,
+        isActive: () => config.render === 'particles' && !(window.Show && window.Show.active === false) });
 
     // ---------- film tour ----------
     // Gallery shows get a slow looping camera (engine/tour.js): wide, push in to a detail, pan, pull out,
@@ -691,12 +694,15 @@
         // On by default here; &tour=0 / &tour=1 in the link wins, else the remembered button choice.
         const tq = qs.get('tour');
         if (tq !== null ? tq !== '0' : tourPref() !== '0') tourControl.start();
+        if (morphy) morphs.start();
+        window.ShowMorphs = morphs;
         Gallery.start({ every, holder: document.getElementById('canvas-holder'), dip: () => config.render === 'ascii', isHidden: () => document.hidden,
             load: async (src) => {
                 await firstLoad;
                 tour?.returnToWide(1.0); // back to the wide shot just before the burst
-                if (morphy && config.render === 'particles') { morphBurstUntil = performance.now() + 1600; await new Promise((r) => setTimeout(r, 1000)); }
-                return load(src, false);
+                if (!(morphy && config.render === 'particles')) return load(src, false);
+                await morphs.begin();
+                try { return await load(src, false); } finally { morphs.release(); }
             } });
     }
     if (!tour && tourPref() === '1' && new URLSearchParams(location.search).get('gallery') !== '1') tourControl.start(); // remembered choice
