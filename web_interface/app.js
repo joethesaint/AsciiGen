@@ -792,6 +792,7 @@
     let showRun = null, showPrevRender = null, showSwitched = false;
     const saveShow = (on) => { try { localStorage.setItem(SHOW_KEY, on ? '1' : '0'); } catch (_) { /* private mode */ } };
     const pickRender = (v) => { const b = document.querySelector(`[data-group=render] [data-value=${v}]`); if (b && !b.disabled && config.render !== v) b.click(); };
+    const caption = qs.get('captions') === '0' ? null : Caption.create({ el: document.getElementById('caption') }); // ?captions=0 turns the labels off
     function startShow() {
         if (showRun) return;
         const morphy = qs.get('morph') !== '0' && particlesOK;
@@ -804,6 +805,7 @@
             window.ShowMorphs = morphs;
         }
         showRun = Gallery.start({ every: everyS, holder: document.getElementById('canvas-holder'), dip: () => config.render === 'ascii', isHidden: () => document.hidden,
+            onShow: (item) => caption && caption.show(item),
             load: async (src) => {
                 await firstLoad;
                 if (!showRun) return false; // stopped while waiting
@@ -824,6 +826,7 @@
     function stopShow() {
         if (!showRun) return;
         showRun.stop(); showRun = null;
+        if (caption) caption.hide();
         morphs.stop();
         drift.stop(); // restores its own snapshot first, so the render mode below is the last word
         particles.sim.uStiffness = config.spring; // back to the user's spring (14 by default)

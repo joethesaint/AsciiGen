@@ -12,7 +12,7 @@
     // Same-origin gallery files only, so a bad manifest can't point the page at another site.
     const SAFE = /^gallery\/[\w-]+\.(jpe?g|png|webp)$/i;
 
-    /** Clean [{id, name, src}] from a gallery.json object; null if it isn't one. */
+    /** Clean [{id, name, src, title?, artist?, year?, medium?}] from a gallery.json object; null if it isn't one. */
     function parseManifest(json) {
         const list = json && Array.isArray(json.items) ? json.items : null;
         if (!list) return null;
@@ -20,7 +20,12 @@
         for (const it of list) {
             const src = it && typeof it.src === 'string' ? it.src : '';
             if (!SAFE.test(src) || out.some((o) => o.src === src)) continue;
-            out.push({ id: String(it.id || src), name: typeof it.name === 'string' ? it.name : '', src });
+            const item = { id: String(it.id || src), name: typeof it.name === 'string' ? it.name : '', src };
+            for (const k of ['title', 'artist', 'year', 'medium']) {
+                const v = it[k] != null ? String(it[k]).replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+                if (v) item[k] = v;
+            }
+            out.push(item);
         }
         return out;
     }
@@ -40,10 +45,11 @@
     /**
      *   load(src)      -> Promise; resolves true/undefined when the image is on screen, false or throws on failure
      *   holder         -> element faded out and in around a load when dip() is true (the ASCII view can't morph)
+     *   onShow(item)   -> called once the item is on screen (captions)
      *   isHidden()     -> true while the tab is hidden: the timer holds
      */
     function start({ load, every = DEFAULT_EVERY, holder = null, dip = () => false, isHidden = () => false,
-        fetchFn = (...a) => fetch(...a), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), refreshMs = REFRESH_MS, fadeMs = 500 }) {
+        fetchFn = (...a) => fetch(...a), onShow = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), refreshMs = REFRESH_MS, fadeMs = 500 }) {
         let running = true;
         let list = [];
         let shown = null;
@@ -63,7 +69,7 @@
             let ok = true;
             try { ok = (await load(item.src)) !== false; } catch (_) { ok = false; }
             if (fade) holder.style.opacity = '1';
-            if (ok) shown = item.src;
+            if (ok) { shown = item.src; try { onShow(item); } catch (_) { /* a caption must never stop the show */ } }
             return ok;
         }
 

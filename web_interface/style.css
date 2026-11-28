@@ -901,3 +901,17 @@ body.tv .mode-btn, body.tv .btn, body.tv .morph-item, body.tv .morph-pill { min-
 #first-tap:focus-visible { outline: 4px solid var(--accent-color); outline-offset: -12px; }
 @keyframes first-tap-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { #first-tap .first-tap-title { animation: none; } }
+
+/* Museum-label caption for the gallery show (engine/caption.js): bottom-left, readable at TV distance (28 px at 1080p). */
+.caption {
+    position: fixed; z-index: 90; left: max(2.5vw, 24px); bottom: max(4vh, 24px); max-width: min(60vw, 900px);
+    padding: 1.2vh 1.6vw 1.2vh 0; pointer-events: none; opacity: 0; transition: opacity 1.2s ease;
+    color: var(--weight-primary, #e6e6dc); text-shadow: 0 0 14px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.9);
+    font-family: Georgia, "Times New Roman", serif; line-height: 1.25;
+}
+.caption.on { opacity: 1; }
+.caption .cap-title { font-style: italic; font-size: max(28px, 3.2vh); }
+.caption .cap-artist { font-size: max(28px, 2.7vh); margin-top: 0.35em; }
+.caption .cap-detail { font-size: max(28px, 2.7vh); opacity: 0.78; margin-top: 0.15em; }
+@media (prefers-reduced-motion: reduce) { .caption { transition-duration: 0.01s; } }
+@media (min-width: 601px) { body:not(.sidebar-collapsed) .caption { left: 440px; } } /* clear of the open controls */
