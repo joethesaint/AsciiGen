@@ -1,0 +1,11 @@
+# Handoff: gallery morphs (2026-11-28)
+- What: while the show runs, a breathe pulse (scatter 0.3 every ~6 s) plus a random transition at each image change: burst, swirl/vortex, wave sweep (left to right), implode then bloom. Reduced motion: short opacity fade only.
+- Commit 4d84584 on main (live). Tests: web_interface/tests/morphs.test.js (envelope continuity, breathe, fade, pickStyle).
+- web_interface/engine/morphs.js: pure envelope maths (transitionAt, breatheAt, fadeAt, pickStyle) + Morphs.create({sim, reducedMotion, isActive}) with start/stop/begin/release/update/opacity.
+- engine/particles.js velocity shader: new sim uniforms uStyle (0 burst, 1 swirl, 2 wave, 3 implode) and uReturn (1 on the way back, flips wave order). Both live in `sim` so they survive rebuilds.
+- app.js: frame loop sets uScatter = wantAscii ? 1 : morphs.update(now), uOpacity *= morphs.opacity. Gallery load does morphs.begin() -> load -> morphs.release().
+- Show wiring (by the Show session): startShow() calls morphs.start(), stopShow() calls morphs.stop(); window.ShowMorphs exposes it. isActive also needs render === 'particles'.
+- Timings: rise 0.7 s, hold until loaded (max 3 s), fall 0.8 s; the style only changes when scatter is 0, so no jumps.
+- Open: wave/implode ordering assumes home x/y roughly in [-1, 1]; not checked on very wide/tall images.
+- Open: not seen on the real TV, only headless Chromium (swiftshader, 56-61 FPS).
+- Open: breathe uses the burst style with the shell far out (r 2.6-4); if it reads too busy, lower BREATHE_AMP in morphs.js.
