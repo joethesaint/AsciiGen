@@ -862,8 +862,15 @@ header h1 .lm {
 #event-fab:hover, #tour-fab:hover, #fs-fab:hover { background: rgba(230, 230, 220, 0.12); }
 #event-fab:focus-visible, #tour-fab:focus-visible, #fs-fab:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 /* Full screen: controls fade out and return for 3 s on movement (body.fs-show, see app.js). */
-.ui-overlay, #sidebar, #sidebar-toggle, #reset-fab, #fab-dock { transition: opacity 0.5s ease; }
-body.fs:not(.fs-show) :is(.ui-overlay, #sidebar, #sidebar-toggle, #reset-fab, #fab-dock) { opacity: 0; pointer-events: none; }
+.ui-overlay, #sidebar, #sidebar-toggle, #reset-fab, #fab-dock, #fs-exit { transition: opacity 0.5s ease; }
+body.fs:not(.fs-show) :is(.ui-overlay, #sidebar, #sidebar-toggle, #reset-fab, #fab-dock, #fs-exit) { opacity: 0; pointer-events: none; }
+/* Large exit button, easy to hit with a TV remote's pointer; shown only in full screen, with the other controls. */
+#fs-exit {
+    position: fixed; z-index: 110; top: 1.5rem; right: 1.5rem; padding: 1rem 1.8rem; min-height: 56px;
+    color: var(--weight-primary); font: inherit; font-size: 1.2rem; cursor: pointer; white-space: nowrap;
+}
+#fs-exit:hover { background: rgba(230, 230, 220, 0.12); }
+#fs-exit:focus-visible { outline: 3px solid var(--accent-color); outline-offset: 2px; }
 #tour-fab[aria-pressed="true"] { border-color: var(--accent-color); }
 @media (max-width: 600px) {
     #fab-dock { bottom: calc(1rem + env(safe-area-inset-bottom)); left: 16px; right: 150px; transform: none; max-width: none; justify-content: flex-start; }

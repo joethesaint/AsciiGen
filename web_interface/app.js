@@ -616,11 +616,19 @@
     }
     function onFullscreenChange() {
         document.body.classList.toggle('fs', !!fsElement());
+        document.getElementById('fs-exit').hidden = !fsElement();
         document.body.classList.remove('fs-show');
         if (fsElement()) { setTimeout(keepAwake, 0); revealChrome(); } // the lock is dropped on some mode changes: take it again
     }
     ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, onFullscreenChange));
     ['pointermove', 'pointerdown', 'touchstart', 'keydown'].forEach((ev) => window.addEventListener(ev, revealChrome, { passive: true }));
+    document.getElementById('fs-exit').addEventListener('click', exitFullscreen);
+    // Esc is handled by the browser. Backspace and TV remote Back keys (LG webOS 461, Samsung Tizen 10009,
+    // 'GoBack'/'BrowserBack') also leave full screen; the show and tour keep running.
+    window.addEventListener('keydown', (e) => {
+        const back = e.key === 'Backspace' || e.key === 'GoBack' || e.key === 'BrowserBack' || e.keyCode === 461 || e.keyCode === 10009;
+        if (back && fsElement() && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); exitFullscreen(); }
+    });
     document.getElementById('fs-fab').addEventListener('click', () => (fsElement() ? exitFullscreen() : enterFullscreen()));
 
     const tourControl = {
