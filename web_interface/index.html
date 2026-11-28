@@ -52,8 +52,14 @@
     </button>
     <button id="reset-fab" class="glass" aria-label="Reset view" title="Reset view (R or double-click)">⟲</button>
     <!-- EVENT (28 Nov): remove this button and images/event-artwork.jpg after the event. -->
-    <button id="show-fab" class="glass" type="button" data-show aria-pressed="false" title="Start or stop the photo show"><span data-show-label>▶ Show</span></button>
-    <button id="event-fab" class="glass" type="button" data-sample="images/event-artwork.jpg" title="Show tonight's artwork">✦ Tonight's artwork</button>
+    <!-- Bottom button row: add further buttons (e.g. "Show") inside #fab-dock so they never overlap. -->
+    <button id="fs-exit" class="glass" type="button" hidden>✕ Exit fullscreen</button>
+    <div id="fab-dock">
+        <button id="show-fab" class="glass" type="button" data-show aria-pressed="false" title="Start or stop the photo show"><span data-show-label>▶ Show</span></button>
+        <button id="event-fab" class="glass" type="button" data-sample="images/event-artwork.jpg" title="Show tonight's artwork">✦ Tonight's artwork</button>
+        <button id="fs-fab" class="glass" type="button" aria-label="Full screen" title="Full screen">⛶</button>
+        <button id="tour-fab" class="glass" type="button" aria-pressed="false" title="Film tour: slow zooms and pans across the picture (T)">🎬 Tour</button>
+    </div>
 
     <div class="ui-overlay">
         <header>
@@ -94,6 +100,10 @@
                             <button type="button" class="morph-item" role="menuitem" data-sample="images/event-artwork.jpg" data-close>
                                 <svg class="morph-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m20.5 16-5-5-8 8.5"/></svg>
                                 <span>Tonight's artwork</span>
+                            </button>
+                            <button type="button" class="morph-item" role="menuitem" id="tour-menu" data-close>
+                                <svg class="morph-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="12" rx="2"/><path d="m17 10 4-2v8l-4-2"/></svg>
+                                <span>Film tour</span>
                             </button>
                             <button type="button" class="morph-item" role="menuitem" data-sample="images/roman_bust.png" data-close>
                                 <svg class="morph-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m20.5 16-5-5-8 8.5"/></svg>
@@ -240,15 +250,16 @@
     <script src="engine/sampler.js?v=6.2"></script>
     <script src="engine/ascii-pass.js?v=6.2"></script>
     <script src="engine/particles.js?v=6.3"></script>
-    <script src="engine/sources.js?v=6.4"></script>
+    <script src="engine/sources.js?v=6.5"></script>
     <script src="components/liquid-toggle.js?v=6.2"></script>
     <script src="components/morph-menu.js?v=6.2"></script>
     <script src="engine/heartbeat.js?v=6.3"></script>
     <script src="engine/gallery.js?v=1"></script>
+    <script src="engine/tour.js?v=1"></script>
     <script src="engine/morphs.js?v=1"></script>
     <script src="engine/drift.js?v=1"></script>
     <script src="engine/remote.js?v=2"></script>
-    <script src="app.js?v=6.13"></script>
+    <script src="app.js?v=7.6"></script>
     <script type="module" src="components/thinking-orb.js?v=6.3"></script>
     <script type="module" src="components/hairline-studies.js?v=6.4"></script>
 </body>

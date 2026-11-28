@@ -7,7 +7,7 @@
     "doc": "docs"
   },
   "scripts": {
-    "test": "node --test web_interface/tests/engine.test.js web_interface/tests/device.test.js web_interface/tests/gallery.test.js web_interface/tests/morphs.test.js web_interface/tests/drift.test.js web_interface/tests/remote.test.js",
+    "test": "node --test web_interface/tests/engine.test.js web_interface/tests/device.test.js web_interface/tests/gallery.test.js web_interface/tests/morphs.test.js web_interface/tests/drift.test.js web_interface/tests/remote.test.js web_interface/tests/tour.test.js",
     "bundle:hairline": "mkdir -p web_interface/vendor && cp node_modules/@lucasmarkes/hairline/dist/index.js web_interface/vendor/hairline.js"
   },
   "repository": {

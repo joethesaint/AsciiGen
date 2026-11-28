@@ -850,35 +850,40 @@ header h1 .lm {
 }
 
 /* EVENT (28 Nov): "Tonight's artwork" button; remove with the button after the event. */
-#event-fab {
+/* One row for the bottom buttons: centred on a TV, wrapping upward on a phone (clear of the Controls button). */
+#fab-dock {
     position: fixed; z-index: 100; bottom: 1.5rem; left: 50%; transform: translateX(-50%);
+    display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 0.6rem; max-width: calc(100vw - 2rem);
+}
+#event-fab, #tour-fab, #fs-fab {
     padding: 0.6rem 1.1rem; color: var(--weight-primary); font: inherit; font-size: 0.95rem;
     cursor: pointer; white-space: nowrap;
 }
-#event-fab:hover { background: rgba(230, 230, 220, 0.12); }
-#event-fab:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
-@media (max-width: 600px) { #event-fab { bottom: calc(1rem + env(safe-area-inset-bottom)); left: 16px; transform: none; } }
-
-/* The photo show button: next to "Tonight's artwork", glass, clear on/off state. */
-#show-fab {
-    position: fixed; z-index: 100; bottom: 1.5rem; left: calc(50% + 8.5rem);
-    padding: 0.6rem 1.1rem; color: var(--weight-primary); font: inherit; font-size: 0.95rem;
-    cursor: pointer; white-space: nowrap;
+#event-fab:hover, #tour-fab:hover, #fs-fab:hover { background: rgba(230, 230, 220, 0.12); }
+#event-fab:focus-visible, #tour-fab:focus-visible, #fs-fab:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+/* Full screen: controls fade out and return for 3 s on movement (body.fs-show, see app.js). */
+.ui-overlay, #sidebar, #sidebar-toggle, #reset-fab, #fab-dock, #fs-exit { transition: opacity 0.5s ease; }
+body.fs:not(.fs-show) :is(.ui-overlay, #sidebar, #sidebar-toggle, #reset-fab, #fab-dock, #fs-exit) { opacity: 0; pointer-events: none; }
+/* Large exit button, easy to hit with a TV remote's pointer; shown only in full screen, with the other controls. */
+#fs-exit {
+    position: fixed; z-index: 110; top: 1.5rem; right: 1.5rem; padding: 1rem 1.8rem; min-height: 56px;
+    color: var(--weight-primary); font: inherit; font-size: 1.2rem; cursor: pointer; white-space: nowrap;
 }
+#fs-exit:hover { background: rgba(230, 230, 220, 0.12); }
+#fs-exit:focus-visible { outline: 3px solid var(--accent-color); outline-offset: 2px; }
+#tour-fab[aria-pressed="true"] { border-color: var(--accent-color); }
+@media (max-width: 600px) {
+    #fab-dock { bottom: calc(1rem + env(safe-area-inset-bottom)); left: 16px; right: 150px; transform: none; max-width: none; justify-content: flex-start; }
+}
+#show-fab { padding: 0.6rem 1.1rem; color: var(--weight-primary); font: inherit; font-size: 0.95rem; cursor: pointer; white-space: nowrap; }
 #show-fab:hover { background: rgba(230, 230, 220, 0.12); }
 #show-fab[aria-pressed="true"] { border-color: var(--accent-color); box-shadow: 0 0 0 1px var(--accent-color) inset; }
-#show-fab:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
-@media (max-width: 600px) { #show-fab { bottom: calc(4.6rem + env(safe-area-inset-bottom)); left: 16px; right: auto; } }
-
 /* TV remote: big targets and an unmissable focus ring. FABs are always 56px; body.tv (set by the first arrow key, or ?tv=1) enlarges the rest. */
-#show-fab, #event-fab { min-height: 56px; padding: 0.7rem 1.4rem; font-size: 1.05rem; }
+#show-fab, #event-fab, #tour-fab, #fs-fab { min-height: 56px; padding: 0.7rem 1.4rem; font-size: 1.05rem; }
 #reset-fab, #sidebar-toggle { min-width: 56px; min-height: 56px; }
-#show-fab { left: calc(50% + 9.5rem); }
-#show-fab:focus-visible, #event-fab:focus-visible, #reset-fab:focus-visible, #sidebar-toggle:focus-visible,
+#show-fab:focus-visible, #event-fab:focus-visible, #tour-fab:focus-visible, #fs-fab:focus-visible, #reset-fab:focus-visible, #sidebar-toggle:focus-visible,
 .mode-btn:focus-visible, .btn:focus-visible, .morph-pill:focus-visible {
     outline: 3px solid var(--accent-color); outline-offset: 3px; box-shadow: 0 0 0 6px rgba(255, 80, 0, 0.25);
 }
 .morph-item:focus-visible { box-shadow: inset 0 0 0 3px var(--accent-color); }
 body.tv .mode-btn, body.tv .btn, body.tv .morph-item, body.tv .morph-pill { min-height: 56px; font-size: 1.05rem; }
-@media (max-width: 600px) { #show-fab { left: 16px; } }
-@media (max-width: 600px) { #show-fab { bottom: calc(5rem + env(safe-area-inset-bottom)); } }

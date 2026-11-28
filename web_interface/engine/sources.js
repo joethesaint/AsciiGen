@@ -53,8 +53,16 @@
             positions[i * 3 + 1] = (0.5 - s.py[i] / px.height) * h;
             positions[i * 3 + 2] = (s.luma[i] - 0.5) * 0.15; // slight relief so orbiting shows depth
         }
+        // Bright, high-contrast spots for the film tour (engine/tour.js), in world units on the plane.
+        let details = null;
+        if (root.Tour) {
+            try {
+                const sm = pixelsOf(img, 96);
+                details = root.Tour.pickDetails(sm.data, sm.width, sm.height).map((d) => ({ x: (d.u - 0.5) * w, y: (0.5 - d.v) * h }));
+            } catch (e) { /* tainted canvas */ }
+        }
         return {
-            kind: 'image', object, particles: { positions, colors: s.rgb, luma: s.luma },
+            kind: 'image', details, object, particles: { positions, colors: s.rgb, luma: s.luma },
             tick: live ? () => { texture.needsUpdate = true; } : null,
         };
     }

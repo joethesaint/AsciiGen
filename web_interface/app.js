@@ -14,6 +14,8 @@
     const device = Device.pickTier(Device.probe());
     let tier = device.tier;
     let particlesOK = device.particles;
+    let lastDetails = null;    // detail points of the current picture, for the film tour
+    let tour = null;           // film tour camera for gallery shows (engine/tour.js), set up with the gallery below
     let userSetQuality = false; // once the user picks a count or cell size, stop auto-adjusting
 
     const config = {
@@ -111,6 +113,8 @@
         sourceTick = result.tick || null;
         sourceScale.copy(sourceObject.scale);
         sourceScene.add(sourceObject);
+        lastDetails = result.details;
+        tour?.setImage(result.details); // a new picture: the tour restarts on the wide shot
         limitOrbit(result.kind === 'image');
         const p = result.particles;
         if (particlesOK) {
@@ -500,6 +504,7 @@
         checkFpsGuard(now);
         driftTick(now);
         swing(dt);
+        tourTick(dt, now);
         controls.update();
         if (!document.hidden) heartbeatTime += dt;
         const pulse = Heartbeat.scaleAt(heartbeatTime, config.bpm, config.heartbeat, reducedMotion.matches);
@@ -579,6 +584,136 @@
     // Show morphs; idle (scatter 0) unless the gallery show starts them. window.Show.active === false pauses them.
     const morphs = Morphs.create({ sim: particles.sim, reducedMotion: () => reducedMotion.matches,
         isActive: () => config.render === 'particles' && !(window.Show && window.Show.active === false) });
+
+    // ---------- film tour ----------
+    // Gallery shows get a slow looping camera (engine/tour.js): wide, push in to a detail, pan, pull out,
+    // with a soft orbit. &tour=0 turns it off. User input pauses it for 20 s.
+    const tourBase = new THREE.Vector3(), tourTarget = new THREE.Vector3(), tourSph = new THREE.Spherical();
+    const tourPos = new THREE.Vector3(), tourFromPos = new THREE.Vector3(), tourFromTarget = new THREE.Vector3();
+    let tourLastInput = -1e9, tourBlend = 1, tourWasPaused = true;
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => {
+        window.addEventListener(ev, () => { tourLastInput = performance.now(); }, { passive: true, capture: true });
+    });
+    // Hand the camera to the user on remote/arrow input ('remote-interact', dispatched by the gallery code)
+    // and when OrbitControls starts a drag, zoom or pan.
+    const tourHandOver = () => { tourLastInput = performance.now(); };
+    window.addEventListener('remote-interact', tourHandOver);
+    document.addEventListener('remote-interact', tourHandOver);
+    controls.addEventListener('start', tourHandOver);
+    // Start/stop from anywhere (a show button, the tour button, the T key, the Source menu):
+    //   PointGen.tour.start() / .stop() / .toggle() / .active, and .showChanged(true|false) when a Show starts or stops.
+    // The choice made with the button is remembered (localStorage). With a Show running, the tour joins it
+    // unless it was switched off by hand.
+    const TOUR_KEY = 'pointgen.tour';
+    const tourPref = () => { try { return localStorage.getItem(TOUR_KEY); } catch (_) { return null; } }; // '1' | '0' | null
+    const saveTourPref = (v) => { try { localStorage.setItem(TOUR_KEY, v); } catch (_) { /* storage blocked */ } };
+    let tourLoop = 40, tourWithShow = false;
+    const tourFab = document.getElementById('tour-fab'), tourMenu = document.querySelector('#tour-menu span');
+    function syncTourUI() {
+        const on = !!tour;
+        tourFab.textContent = on ? '■ Stop tour' : '🎬 Tour';
+        tourFab.setAttribute('aria-pressed', String(on));
+        if (tourMenu) tourMenu.textContent = on ? 'Stop film tour' : 'Film tour';
+    }
+    // Full screen plus keep-awake, so a TV does not sleep or show the browser's chrome during a tour.
+    const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+    function enterFullscreen() { // must run inside a click or key handler
+        const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (!f) return;
+        try { const r = f.call(el); if (r && r.catch) r.catch(() => {}); } catch (_) { /* refused */ }
+    }
+    function exitFullscreen() {
+        const f = document.exitFullscreen || document.webkitExitFullscreen;
+        if (!fsElement() || !f) return;
+        try { const r = f.call(document); if (r && r.catch) r.catch(() => {}); } catch (_) { /* ignore */ }
+    }
+    // Wake Lock where the browser has it; elsewhere (TVs, older browsers) a tiny muted looping video,
+    // which keeps the screen on the way a playing video does. Runs while the tour or a Show runs.
+    const awakeUsers = new Set();
+    let awakeVideo = null;
+    function updateAwake() {
+        if (awakeUsers.size) {
+            setTimeout(keepAwake, 0); // deferred: the wake-lock state is declared further down
+            if (!awakeVideo) {
+                awakeVideo = document.createElement('video');
+                awakeVideo.muted = true; awakeVideo.loop = true; awakeVideo.playsInline = true; awakeVideo.setAttribute('playsinline', '');
+                awakeVideo.setAttribute('aria-hidden', 'true');
+                awakeVideo.style.cssText = 'position:fixed;width:2px;height:2px;left:0;top:0;opacity:0.01;pointer-events:none;';
+                awakeVideo.innerHTML = '<source src="media/keepawake.webm" type="video/webm"><source src="media/keepawake.mp4" type="video/mp4">';
+                document.body.appendChild(awakeVideo);
+            }
+            const r = awakeVideo.play(); if (r && r.catch) r.catch(() => {}); // blocked until a gesture; retried on the next start
+        } else if (awakeVideo) awakeVideo.pause();
+    }
+    // In full screen the controls fade away and come back for 3 s on a mouse move, tap or key.
+    let chromeTimer = 0;
+    function revealChrome() {
+        if (!fsElement()) return;
+        document.body.classList.add('fs-show');
+        clearTimeout(chromeTimer);
+        chromeTimer = setTimeout(() => document.body.classList.remove('fs-show'), 3000);
+    }
+    function onFullscreenChange() {
+        document.body.classList.toggle('fs', !!fsElement());
+        document.getElementById('fs-exit').hidden = !fsElement();
+        document.body.classList.remove('fs-show');
+        if (fsElement()) { setTimeout(keepAwake, 0); revealChrome(); } // the lock is dropped on some mode changes: take it again
+    }
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, onFullscreenChange));
+    ['pointermove', 'pointerdown', 'touchstart', 'keydown'].forEach((ev) => window.addEventListener(ev, revealChrome, { passive: true }));
+    document.getElementById('fs-exit').addEventListener('click', exitFullscreen);
+    // Esc is handled by the browser. Backspace and TV remote Back keys (LG webOS 461, Samsung Tizen 10009,
+    // 'GoBack'/'BrowserBack') also leave full screen; the show and tour keep running.
+    window.addEventListener('keydown', (e) => {
+        const back = e.key === 'Backspace' || e.key === 'GoBack' || e.key === 'BrowserBack' || e.keyCode === 461 || e.keyCode === 10009;
+        if (back && fsElement() && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); exitFullscreen(); }
+    });
+    document.getElementById('fs-fab').addEventListener('click', () => (fsElement() ? exitFullscreen() : enterFullscreen()));
+
+    const tourControl = {
+        start(loop = tourLoop) { tour = Tour.create({ reduced: reducedMotion.matches, loop }); tourWasPaused = true; tourLastInput = -1e9; if (sourceObject) tour.setImage(lastDetails); awakeUsers.add('tour'); setTimeout(updateAwake, 0); syncTourUI(); },
+        stop() { tour = null; awakeUsers.delete('tour'); updateAwake(); syncTourUI(); },
+        toggle() {
+            if (tour) { tourControl.stop(); exitFullscreen(); } else { enterFullscreen(); tourControl.start(); } // the click/key is the gesture full screen needs
+            saveTourPref(tour ? '1' : '0'); },
+        showChanged(active) {
+            if (active) awakeUsers.add('show'); else awakeUsers.delete('show');
+            updateAwake();
+            if (active && !tour && tourPref() !== '0') { tourWithShow = true; tourControl.start(); }
+            else if (!active && tourWithShow) { tourWithShow = false; tourControl.stop(); }
+        },
+        get active() { return !!tour; },
+    };
+    tourFab.addEventListener('click', tourControl.toggle);
+    document.getElementById('tour-menu').addEventListener('click', tourControl.toggle);
+    window.addEventListener('keydown', (e) => {
+        if ((e.key === 't' || e.key === 'T') && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) tourControl.toggle();
+    });
+
+    function tourTick(dt, now) {
+        if (!tour || !sourceObject) return;
+        if (now - tourLastInput < 20000) { tourWasPaused = true; return; } // the user has the camera
+        if (tourWasPaused) { // (re)start: ease from wherever the camera is now
+            tourWasPaused = false; tourBlend = 0;
+            tourFromPos.copy(camera.position); tourFromTarget.copy(controls.target);
+            tourBase.set(0, 0.2, 3.6);
+        }
+        const pose = tour.update(dt);
+        tourTarget.set(pose.pan[0], pose.pan[1], 0);
+        tourSph.setFromVector3(tourBase);
+        tourSph.theta += pose.azimuth;
+        tourSph.phi = THREE.MathUtils.clamp(tourSph.phi - pose.elevation, 0.2, Math.PI - 0.2);
+        tourSph.radius *= pose.dolly;
+        tourPos.setFromSpherical(tourSph).add(tourTarget);
+        if (tourBlend < 1) {
+            tourBlend = Math.min(1, tourBlend + dt / 2.5);
+            const k = Tour.ease(tourBlend);
+            tourPos.lerpVectors(tourFromPos, tourPos, k);
+            tourTarget.lerpVectors(tourFromTarget, tourTarget, k);
+        }
+        camera.position.copy(tourPos);
+        controls.target.copy(tourTarget);
+    }
     const firstLoad = load(start.url, start.isModel);
     // The show (engine/gallery.js): cycles gallery/gallery.json with lots of morph. Started by the Show button, the
     // Source menu item, a saved "on" choice, or ?gallery=1[&every=SECONDS][&morph=0]; stopped by the same button.
@@ -604,6 +739,7 @@
             load: async (src) => {
                 await firstLoad;
                 if (!showRun) return false; // stopped while waiting
+                tour?.returnToWide(1.0); // back to the wide shot just before the burst
                 drift.cut(); // the fade / morph of the image change hides the switch
                 if (!(morphy && config.render === 'particles')) return load(src, false);
                 await morphs.begin();
@@ -643,6 +779,16 @@
     let wantShow = false;
     try { wantShow = localStorage.getItem(SHOW_KEY) === '1'; } catch (_) { /* no storage */ }
     if (!linkedSource && (qs.get('gallery') === '1' || wantShow)) startShow();
+    // The tour joins the show (unless switched off by hand or &tour=0), and a saved 'on' choice restores it.
+    function tourWithShowChange(active) {
+        if (active) tourLoop = Math.min(40, Math.max(12, everyS - 3));
+        if (new URLSearchParams(location.search).get('tour') === '0') return;
+        tourControl.showChanged(active);
+    }
+    window.addEventListener('show-change', (e) => tourWithShowChange(!!(e.detail && e.detail.active)));
+    if (showRun) tourWithShowChange(true); // the show may already have started above, before this listener existed
+    if (!tour && tourPref() === '1') tourControl.start(); // remembered choice
+    syncTourUI();
     requestAnimationFrame(frame);
 
     // Keep the screen awake while the page is showing (a TV or phone on display, like a video does).
@@ -659,5 +805,5 @@
     document.addEventListener('visibilitychange', keepAwake);
     ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, keepAwake, { passive: true }));
 
-    window.PointGen = { config, load, renderer, camera, debug, particles, device, drift, show: window.Show }; // console access while developing
+    window.PointGen = { tour: tourControl, config, load, renderer, camera, debug, particles, device, drift, show: window.Show }; // console access while developing
 })();
