@@ -271,6 +271,7 @@
         if (!lower) return;
         tier = lower;
         config.count = tier.count;
+        drift.pin('count'); // the show keeps the guard's lower count after it stops
         config.cell = tier.cell;
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, tier.pixelRatio));
         syncInputs();
@@ -490,6 +491,8 @@
         config,
         limits: () => ({ cellMin: tier.cell, particlesOK }),
         reduced: () => reducedMotion.matches,
+        // Max particles the tier allows, once per show: the next image load (every change) picks it up, no extra rebuild.
+        startValues: () => ({ count: tier.count }),
         apply: (keys) => {
             if (keys.includes('glyphs')) rebuildAtlas();
             if (keys.includes('render') && !particlesOK) config.render = 'ascii';

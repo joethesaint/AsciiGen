@@ -16,14 +16,22 @@
         motion: ['still', 'drift'], // no vortex: it smears the image past recognition
         render: ['ascii', 'particles'],
     };
-    const KEYS = [...Object.keys(RANGES), ...Object.keys(CHOICES)];
+    // Set once at show start (from start()), restored on stop, never drifted: count rebuilds the GPU pass.
+    const FIXED = ['count'];
+    const KEYS = [...Object.keys(RANGES), ...Object.keys(CHOICES), ...FIXED];
+    // Sharp show: the ASCII cell stays in a narrow band at the fine end, never coarse.
+    const SHARP = { floor: 4, below: 2, band: 3 };
 
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
     /** Smooth in and out, 0..1 -> 0..1. */
     const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
-    /** Ranges for this device: the cell never goes below the tier's cell (or a caller's floor). */
-    function rangesFor({ cellMin = RANGES.cell[0] } = {}) {
+    /** Ranges for this device. sharp (default): cell in [tier cell - 2, +3], at least 4; else [tier cell, 22]. */
+    function rangesFor({ cellMin = RANGES.cell[0], sharp = true } = {}) {
+        if (sharp) {
+            const lo = clamp(cellMin - SHARP.below, SHARP.floor, RANGES.cell[1]);
+            return { ...RANGES, cell: [lo, Math.min(RANGES.cell[1], lo + SHARP.band)] };
+        }
         const lo = clamp(Math.max(RANGES.cell[0], cellMin), RANGES.cell[0], RANGES.cell[1]);
         return { ...RANGES, cell: [lo, RANGES.cell[1]] };
     }
@@ -63,7 +71,7 @@
      * create({ config, apply(changedKeys), limits() -> {cellMin, particlesOK}, reduced() -> bool, rng })
      * Call tick(nowMs) every frame and cut() at an image change.
      */
-    function create({ config, apply = () => {}, limits = () => ({}), reduced = () => false, rng = Math.random }) {
+    function create({ config, apply = () => {}, limits = () => ({}), reduced = () => false, rng = Math.random, startValues = () => ({}) }) {
         let base = null;            // values before start(), restored by stop()
         let tween = null;           // { from, to, t0, dur }
         let nextAt = 0;
@@ -83,6 +91,11 @@
                 if (base) return;
                 base = snapshot(config);
                 pinned.clear();
+                // Show starting point: sharpest cell of the band, plus any fixed values (e.g. the tier's max count).
+                const first = { cell: ranges().cell[0], ...startValues() };
+                const changed = Object.keys(first).filter((k) => KEYS.includes(k) && first[k] !== undefined && config[k] !== first[k]);
+                changed.forEach((k) => { config[k] = first[k]; });
+                if (changed.length) apply(changed);
                 tween = null;
                 nextAt = now + 8000; // a first change soon, so the show visibly lives
             },
@@ -130,7 +143,7 @@
         };
     }
 
-    const api = { RANGES, CHOICES, KEYS, ease, rangesFor, pickTargets, lerpParams, pickCut, snapshot, create };
+    const api = { RANGES, CHOICES, KEYS, FIXED, SHARP, ease, rangesFor, pickTargets, lerpParams, pickCut, snapshot, create };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.Drift = api;
 })(this);

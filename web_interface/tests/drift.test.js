@@ -16,10 +16,30 @@ test('ease: clamped, smooth, monotonic', () => {
     for (let t = 0; t <= 1; t += 0.05) { const v = Drift.ease(t); assert.ok(v >= prev); prev = v; }
 });
 
-test('ranges: the cell never goes below the device tier', () => {
-    assert.deepStrictEqual(Drift.rangesFor({ cellMin: 10 }).cell, [10, 22]);
-    assert.deepStrictEqual(Drift.rangesFor({ cellMin: 4 }).cell, [8, 22]);
-    assert.deepStrictEqual(Drift.rangesFor({ cellMin: 99 }).cell, [22, 22]);
+test('ranges: sharp band at the fine end by default; wide mode never below the tier', () => {
+    assert.deepStrictEqual(Drift.rangesFor({ cellMin: 8 }).cell, [6, 9]);
+    assert.deepStrictEqual(Drift.rangesFor({ cellMin: 10 }).cell, [8, 11]);
+    assert.deepStrictEqual(Drift.rangesFor({ cellMin: 4 }).cell, [4, 7], 'never below the slider minimum');
+    assert.deepStrictEqual(Drift.rangesFor({ cellMin: 10, sharp: false }).cell, [10, 22]);
+    assert.deepStrictEqual(Drift.rangesFor({ cellMin: 4, sharp: false }).cell, [8, 22]);
+    assert.deepStrictEqual(Drift.rangesFor({ cellMin: 99, sharp: false }).cell, [22, 22]);
+});
+
+test('show start: sharpest cell and the tier max count, once; stop restores both', () => {
+    const config = { ...baseConfig(), cell: 14, count: 40 }; const applied = [];
+    const d = Drift.create({ config, rng: seeded(6), limits: () => ({ cellMin: 8 }), startValues: () => ({ count: 200 }), apply: (k) => applied.push(...k) });
+    d.start(0);
+    assert.strictEqual(config.cell, 6);
+    assert.strictEqual(config.count, 200);
+    for (let now = 0; now < 300000; now += 16) {
+        d.tick(now);
+        assert.ok(config.cell >= 6 && config.cell <= 9, `cell ${config.cell} left the sharp band`);
+        assert.strictEqual(config.count, 200);
+    }
+    assert.strictEqual(applied.filter((k) => k === 'count').length, 1, 'count is set once, not repeatedly');
+    d.stop();
+    assert.strictEqual(config.cell, 14);
+    assert.strictEqual(config.count, 40);
 });
 
 test('targets stay inside the ranges and are whole numbers', () => {
@@ -41,7 +61,7 @@ test('tween never jumps: one frame moves a value by at most a small step', () =>
         d.tick(now);
         assert.ok(Math.abs(config.cell - prev.cell) <= 1, `cell jumped ${prev.cell} -> ${config.cell} at ${now}`);
         assert.ok(Math.abs(config.contrast - prev.contrast) <= 2);
-        assert.ok(config.cell >= 8 && config.cell <= 22);
+        assert.ok(config.cell >= 6 && config.cell <= 9);
         prev = { ...config };
     }
     assert.strictEqual(config.count, 80, 'drift never touches the particle count');
@@ -106,6 +126,6 @@ test('cuts: discrete switch only, never particles when the device cannot', () =>
 test('the FPS guard raising the floor pulls the cell up', () => {
     const config = baseConfig(); let floor = 8;
     const d = Drift.create({ config, rng: seeded(1), limits: () => ({ cellMin: floor }) });
-    d.start(0); floor = 10; d.tick(1);
-    assert.ok(config.cell >= 10);
+    d.start(0); assert.strictEqual(config.cell, 6); floor = 10; d.tick(1);
+    assert.ok(config.cell >= 8, 'band floor follows the tier');
 });
