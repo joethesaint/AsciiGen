@@ -74,8 +74,11 @@
                 details = root.Tour.pickDetails(sm.data, sm.width, sm.height).map((d) => ({ x: (d.u - 0.5) * w, y: (0.5 - d.v) * h }));
             } catch (e) { /* tainted canvas */ }
         }
+        // Picture statistics for Auto calibration (engine/calibrate.js), from a ~256 px copy.
+        let stats = null;
+        try { const sm = pixelsOf(img, 256); stats = Calibrate.imageStats(sm.data, sm.width, sm.height); } catch (e) { /* tainted canvas */ }
         return {
-            kind: 'image', details, object, particles: { positions, colors: s.rgb, luma: s.luma },
+            kind: 'image', stats, details, object, particles: { positions, colors: s.rgb, luma: s.luma },
             tick: live ? () => { texture.needsUpdate = true; } : null,
         };
     }

@@ -41,7 +41,7 @@ jobs:
 
       - name: Run engine unit tests
         working-directory: web_interface
-        run: node --test tests/engine.test.js tests/device.test.js tests/gallery.test.js tests/morphs.test.js tests/drift.test.js tests/remote.test.js tests/tour.test.js
+        run: node --test tests/engine.test.js tests/device.test.js tests/gallery.test.js tests/morphs.test.js tests/drift.test.js tests/remote.test.js tests/tour.test.js tests/calibrate.test.js
 
       - name: Stage site (drop dev-only files)
         run: |
