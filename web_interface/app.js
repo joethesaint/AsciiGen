@@ -23,6 +23,9 @@
         count: tier.count, size: 10, force: 35, radius: 35, spring: 14, trails: false, orbit: false,
     };
 
+    let show = null;          // live show (engine/show.js), created at the end of this file
+    let keepSettings = false; // set while the show reloads the source, so Auto does not undo its values
+
     // ---------- surviving a lost graphics context ----------
     // Phones reclaim GPU memory from background tabs (and under pressure), which kills
     // the WebGL context: the canvas turns white. We save the session, then reload.
@@ -151,12 +154,14 @@
             const result = isModel ? await Sources.fromGLB(url, count) : await Sources.fromImage(url, count);
             replaceSource(result);
             lastStats = result.stats || null;
-            autoCalibrate();
+            if (keepSettings) keepSettings = false;
+            else { autoCalibrate(); show?.rebase(); }
             statsEl.textContent = `${particlesOK ? (result.particles.luma.length / 1000).toFixed(0) + 'k pts · ' : ''}${(performance.now() - t0).toFixed(0)} ms · ${tier.name} quality`;
             setStatus('');
             hideLoader();
             startFpsGuard();
         } catch (e) {
+            keepSettings = false;
             console.error(e);
             hideLoader();
             setStatus(`${e.message} Try another file.`);
@@ -383,6 +388,7 @@
     // instead of stalling at one; a sine eases it at both ends. It picks up from
     // wherever the camera is, and pauses while the user is dragging.
     let swingPhase = null;
+    let swingAmpScale = 1, swingSpeedScale = 1; // the live show uses a gentler, narrower swing
     let userOrbiting = false;
     controls.addEventListener('start', () => { userOrbiting = true; });
     controls.addEventListener('end', () => { userOrbiting = false; swingPhase = null; });
@@ -390,11 +396,11 @@
     const swingOffset = new THREE.Vector3();
     function swing(dt) {
         if (!(config.orbit && isFlat) || userOrbiting) { if (!config.orbit) swingPhase = null; return; }
-        const amp = FLAT_RANGE * 0.96; // stop just short of perfectly edge-on, where the image vanishes
+        const amp = FLAT_RANGE * 0.96 * swingAmpScale; // stop just short of perfectly edge-on, where the image vanishes
         swingOffset.copy(camera.position).sub(controls.target);
         swingSpherical.setFromVector3(swingOffset);
         if (swingPhase === null) swingPhase = Math.asin(THREE.MathUtils.clamp(swingSpherical.theta / amp, -1, 1));
-        swingPhase += dt * 0.45; // about 14 s per full swing
+        swingPhase += dt * 0.45 * swingSpeedScale; // about 14 s per full swing
         swingSpherical.theta = amp * Math.sin(swingPhase);
         swingOffset.setFromSpherical(swingSpherical);
         camera.position.copy(controls.target).add(swingOffset);
@@ -495,6 +501,7 @@
 
         checkFpsGuard(now);
         swing(dt);
+        showTick(dt, now);
         controls.update();
         if (!document.hidden) heartbeatTime += dt;
         const pulse = Heartbeat.scaleAt(heartbeatTime, config.bpm, config.heartbeat, reducedMotion.matches);
@@ -587,5 +594,74 @@
     document.addEventListener('visibilitychange', keepAwake);
     ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, keepAwake, { passive: true }));
 
-    window.PointGen = { config, load, renderer, camera, debug, particles, device }; // console access while developing
+    // ---------- live show ----------
+    // A wandering camera and slowly changing settings (see engine/show.js). On with ?show=1, or
+    // after 60 s with no input. Any input pauses it; it resumes after 20 s idle. ?seed=N replays a show.
+    const params = new URLSearchParams(location.search);
+    const showEl = document.getElementById('show');
+    let showEnabled = params.get('show') === '1', userDisabled = false, showRunning = false;
+    let lastInput = showEnabled ? -1e9 : performance.now();
+    showEl.checked = showEnabled;
+    show = Show.create({
+        config,
+        seed: params.has('seed') ? Show.seedFrom(params.get('seed')) : (Date.now() >>> 0),
+        env: { particlesOK: () => particlesOK, countCap: () => tier.count },
+        hooks: {
+            frame() {
+                ascii.setCellSize(config.cell);
+                ascii.material.uniforms.uContrast.value = config.contrast / 100;
+                particles.material.uniforms.uSize.value = config.size / 1000;
+            },
+            commit() { syncInputs(); applyConfig(); },
+            rebuildAtlas,
+            reload() { keepSettings = true; reloadSource(); },
+        },
+    });
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => {
+        window.addEventListener(ev, () => { lastInput = performance.now(); }, { passive: true, capture: true });
+    });
+    showEl.addEventListener('change', () => { showEnabled = showEl.checked; userDisabled = !showEnabled; });
+
+    const showApplied = new THREE.Vector3(), showWant = new THREE.Vector3(), showOff = new THREE.Vector3();
+    let showBaseLen = 3.6, showPrevOrbit = false, showSyncAt = 0;
+    function showTick(dt, now) {
+        const idle = (now - lastInput) / 1000;
+        if (!showEnabled && !userDisabled && idle > 60) { showEnabled = true; showEl.checked = true; }
+        const want = showEnabled && idle >= 20 && !document.hidden && sourceObject;
+        if (want && !showRunning) {
+            showRunning = true;
+            show.rebase(); // wander around whatever the settings are now
+            showPrevOrbit = config.orbit; config.orbit = true; // the orbit/swing does the rotation
+            swingAmpScale = 0.6; swingSpeedScale = 0.5; swingPhase = null; // about +-52 deg, 28 s per swing: the picture never goes edge-on
+            showBaseLen = camera.position.distanceTo(controls.target);
+            showApplied.set(0, 0, 0);
+            syncInputs(); applyConfig();
+        } else if (!want && showRunning) {
+            showRunning = false;
+            show.pause();
+            config.orbit = showPrevOrbit; swingPhase = null; swingAmpScale = 1; swingSpeedScale = 1;
+            syncInputs(); applyConfig();
+        }
+        if (!showRunning) return;
+        const pose = show.update(dt);
+        // Pan by moving camera and target together; dolly by rescaling the distance.
+        showWant.set(pose.pan[0], pose.pan[1], 0);
+        showOff.copy(showWant).sub(showApplied);
+        showApplied.copy(showWant);
+        camera.position.add(showOff); controls.target.add(showOff);
+        showOff.copy(camera.position).sub(controls.target).setLength(showBaseLen * pose.dolly);
+        camera.position.copy(controls.target).add(showOff);
+        if (now - showSyncAt > 250) { // keep the visible sliders in step with the eased values
+            showSyncAt = now;
+            ['cell', 'contrast', 'size'].forEach((id) => {
+                const el = document.getElementById(id); el.value = config[id]; paintFill(el);
+            });
+            document.querySelectorAll('[data-out]').forEach((el) => {
+                const k = el.dataset.out;
+                if (k === 'cell' || k === 'contrast' || k === 'size') el.textContent = k === 'contrast' ? (config[k] / 100).toFixed(1) : config[k];
+            });
+        }
+    }
+
+    window.PointGen = { show, showState: () => ({ enabled: showEnabled, running: showRunning }), config, load, renderer, camera, debug, particles, device }; // console access while developing
 })();
