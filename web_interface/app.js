@@ -638,6 +638,7 @@
     }
     function toggleShow() { const on = !showRun; if (on) startShow(); else stopShow(); saveShow(on); }
     showBtns.forEach((b) => b.addEventListener('click', toggleShow)); // a <button>: Space and Enter click it
+    Remote.init({ controls, camera, canvas: renderer.domElement }); // TV remote / arrow keys (engine/remote.js)
     window.Show = { start: () => { startShow(); saveShow(true); }, stop: () => { stopShow(); saveShow(false); }, get active() { return !!showRun; } };
     let wantShow = false;
     try { wantShow = localStorage.getItem(SHOW_KEY) === '1'; } catch (_) { /* no storage */ }
