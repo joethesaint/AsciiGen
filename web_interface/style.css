@@ -869,3 +869,16 @@ header h1 .lm {
 #show-fab[aria-pressed="true"] { border-color: var(--accent-color); box-shadow: 0 0 0 1px var(--accent-color) inset; }
 #show-fab:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 @media (max-width: 600px) { #show-fab { bottom: calc(4.6rem + env(safe-area-inset-bottom)); left: 16px; right: auto; } }
+
+/* TV remote: big targets and an unmissable focus ring. FABs are always 56px; body.tv (set by the first arrow key, or ?tv=1) enlarges the rest. */
+#show-fab, #event-fab { min-height: 56px; padding: 0.7rem 1.4rem; font-size: 1.05rem; }
+#reset-fab, #sidebar-toggle { min-width: 56px; min-height: 56px; }
+#show-fab { left: calc(50% + 9.5rem); }
+#show-fab:focus-visible, #event-fab:focus-visible, #reset-fab:focus-visible, #sidebar-toggle:focus-visible,
+.mode-btn:focus-visible, .btn:focus-visible, .morph-pill:focus-visible {
+    outline: 3px solid var(--accent-color); outline-offset: 3px; box-shadow: 0 0 0 6px rgba(255, 80, 0, 0.25);
+}
+.morph-item:focus-visible { box-shadow: inset 0 0 0 3px var(--accent-color); }
+body.tv .mode-btn, body.tv .btn, body.tv .morph-item, body.tv .morph-pill { min-height: 56px; font-size: 1.05rem; }
+@media (max-width: 600px) { #show-fab { left: 16px; } }
+@media (max-width: 600px) { #show-fab { bottom: calc(5rem + env(safe-area-inset-bottom)); } }
