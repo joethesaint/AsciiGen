@@ -546,5 +546,19 @@
     load(start.url, start.isModel);
     requestAnimationFrame(frame);
 
+    // Keep the screen awake while the page is showing (a TV or phone on display, like a video does).
+    // The browser drops the lock when the tab is hidden, so take it again when it comes back.
+    let wakeLock = null;
+    async function keepAwake() {
+        if (!('wakeLock' in navigator) || document.hidden || wakeLock) return;
+        try {
+            wakeLock = await navigator.wakeLock.request('screen');
+            wakeLock.addEventListener('release', () => { wakeLock = null; });
+        } catch (e) { /* not allowed yet (needs a user gesture on some browsers); retried on the next tap */ }
+    }
+    keepAwake();
+    document.addEventListener('visibilitychange', keepAwake);
+    ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, keepAwake, { passive: true }));
+
     window.PointGen = { config, load, renderer, camera, debug, particles, device }; // console access while developing
 })();
