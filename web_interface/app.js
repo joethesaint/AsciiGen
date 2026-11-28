@@ -621,6 +621,7 @@
         if (!showRun) return;
         showRun.stop(); showRun = null;
         morphs.stop();
+        drift.stop(); // restores its own snapshot first, so the render mode below is the last word
         particles.sim.uStiffness = config.spring; // back to the user's spring (14 by default)
         if (showSwitched && showPrevRender) pickRender(showPrevRender); // and the user's render mode, if the show changed it
         showSwitched = false;
