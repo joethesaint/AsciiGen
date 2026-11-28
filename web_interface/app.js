@@ -602,9 +602,9 @@
     let showEnabled = params.get('show') === '1', userDisabled = false, showRunning = false;
     let lastInput = showEnabled ? -1e9 : performance.now();
     showEl.checked = showEnabled;
-    show = Show.create({
+    show = LiveShow.create({
         config,
-        seed: params.has('seed') ? Show.seedFrom(params.get('seed')) : (Date.now() >>> 0),
+        seed: params.has('seed') ? LiveShow.seedFrom(params.get('seed')) : (Date.now() >>> 0),
         env: { particlesOK: () => particlesOK, countCap: () => tier.count },
         hooks: {
             frame() {

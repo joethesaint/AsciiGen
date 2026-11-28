@@ -142,5 +142,5 @@
 
     const api = { seedFrom, clampTarget, pickTargets, cameraPose, create, LIMITS };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
-    else root.Show = api;
+    else root.LiveShow = api;
 })(this);
