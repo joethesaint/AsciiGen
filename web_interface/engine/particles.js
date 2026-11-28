@@ -24,6 +24,8 @@
         uniform float uDt;
         uniform float uTime;
         uniform float uScatter;     // 1 = fly out to scatter points, 0 = go home
+        uniform float uStyle;       // transition style, see main()
+        uniform float uReturn;      // 1 while a transition flows back home
         uniform float uStiffness;
         uniform float uDamping;     // fraction of velocity kept per 1/60 s
         uniform float uMotion;      // 0 still, 1 drift, 2 vortex
@@ -42,9 +44,29 @@
             vec3 home = texture2D(tHome, uv).xyz;
 
             // Staggered targets: each particle switches at its own moment.
-            float stagger = smoothstep(p.w * 0.5, p.w * 0.5 + 0.5, uScatter);
-            vec3 target = mix(home, scatterPoint(p.w), stagger);
+            // uStyle (engine/morphs.js): 0 burst, 1 swirl, 2 wave sweep (left to right), 3 implode then bloom.
+            float order = p.w;
+            if (uStyle > 1.5 && uStyle < 2.5) {
+                float xn = clamp(home.x * 0.5 + 0.5, 0.0, 1.0);
+                order = uReturn > 0.5 ? 1.0 - xn : xn; // left leaves first, and comes back first
+            } else if (uStyle > 2.5) {
+                order = 1.0 - clamp(length(home.xy) * 0.6, 0.0, 1.0); // outer in first, inner blooms first
+            }
+            float stagger = smoothstep(order * 0.6, order * 0.6 + 0.4, uScatter);
+            if (uStyle < 0.5) stagger = smoothstep(p.w * 0.5, p.w * 0.5 + 0.5, uScatter);
+            vec3 away = scatterPoint(p.w);
+            if (uStyle > 0.5 && uStyle < 1.5) {
+                float a = stagger * 2.6;
+                float c = cos(a), s = sin(a);
+                away = vec3(c * home.x + s * home.z, home.y * (1.0 - 0.5 * stagger), -s * home.x + c * home.z) * 1.7;
+            } else if (uStyle > 1.5 && uStyle < 2.5) {
+                away = home + vec3(0.5, sin(home.x * 5.0 + uTime * 3.0) * 0.45, 0.9 + 0.3 * sin(home.y * 4.0 + uTime * 2.0));
+            } else if (uStyle > 2.5) {
+                away = (scatterPoint(p.w) - vec3(0.0)) * 0.03;
+            }
+            vec3 target = mix(home, away, stagger);
             vec3 acc = (target - pos) * uStiffness;
+            if (uStyle > 0.5 && uStyle < 1.5) acc += cross(vec3(0.0, 1.0, 0.0), pos) * 3.0 * stagger / (0.3 + length(pos.xz));
 
             if (uMotion > 0.5 && uMotion < 1.5) {
                 float ph = p.w * 6.2831;
@@ -156,7 +178,7 @@
             this.points.frustumCulled = false;
             // Sim settings live here so they survive rebuilds of the compute pass.
             this.sim = {
-                uScatter: 1, uStiffness: 14, uDamping: 0.88, uMotion: 0,
+                uScatter: 1, uStyle: 0, uReturn: 0, uStiffness: 14, uDamping: 0.88, uMotion: 0,
                 uForce: 0.35, uRadius: 0.35, uCursorPower: 0,
                 uCursor: new THREE.Vector3(99, 99, 99), uCursorVel: new THREE.Vector3(),
             };

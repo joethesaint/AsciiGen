@@ -481,10 +481,11 @@
         const wantAscii = config.render === 'ascii';
         asciiOpacity += ((wantAscii ? 1 : 0) - asciiOpacity) * (1 - Math.exp(-dt * 5));
         particleOpacity += ((wantAscii ? 0 : 1) - particleOpacity) * (1 - Math.exp(-dt * (wantAscii ? 2.5 : 4)));
-        particles.sim.uScatter = (wantAscii || now < morphBurstUntil) ? 1 : 0; // gallery: burst out, then re-form on the next image
+        const morphScatter = morphs.update(now); // gallery show: breathe + varied transitions (engine/morphs.js)
+        particles.sim.uScatter = wantAscii ? 1 : morphScatter;
         // ponytail: physics pauses once particles are hidden; resumes from the scatter shell.
         if (particleOpacity > 0.01) particles.step(dt, now / 1000);
-        particles.material.uniforms.uOpacity.value = particleOpacity;
+        particles.material.uniforms.uOpacity.value = particleOpacity * morphs.opacity;
         ascii.material.uniforms.uOpacity.value = asciiOpacity;
 
         renderer.setRenderTarget(null);
@@ -545,7 +546,9 @@
     const linked = new URLSearchParams(location.search).get('image');
     const linkedSource = linked && /^images\/[\w.\-]+\.(png|jpe?g|webp|glb|gltf)$/i.test(linked) ? { url: linked, isModel: isModelName(linked) } : null;
     const start = linkedSource || (saved && saved.source ? saved.source : firstSource);
-    let morphBurstUntil = 0;
+    // Show morphs; idle (scatter 0) unless the gallery show starts them. window.Show.active === false pauses them.
+    const morphs = Morphs.create({ sim: particles.sim, reducedMotion: () => reducedMotion.matches,
+        isActive: () => config.render === 'particles' && !(window.Show && window.Show.active === false) });
     const firstLoad = load(start.url, start.isModel);
     // ?gallery=1[&every=SECONDS] cycles gallery/gallery.json (engine/gallery.js); the current image shows until the list arrives.
     if (new URLSearchParams(location.search).get('gallery') === '1' && !linkedSource) {
@@ -557,11 +560,14 @@
             particles.sim.uStiffness = 6; // slower, flowing re-form
         }
         const every = qs.get('every') ? Gallery.parseEvery(qs.get('every')) : 15;
+        if (morphy) morphs.start();
+        window.ShowMorphs = morphs;
         Gallery.start({ every, holder: document.getElementById('canvas-holder'), dip: () => config.render === 'ascii', isHidden: () => document.hidden,
             load: async (src) => {
                 await firstLoad;
-                if (morphy && config.render === 'particles') { morphBurstUntil = performance.now() + 1600; await new Promise((r) => setTimeout(r, 1000)); }
-                return load(src, false);
+                if (!(morphy && config.render === 'particles')) return load(src, false);
+                await morphs.begin();
+                try { return await load(src, false); } finally { morphs.release(); }
             } });
     }
     requestAnimationFrame(frame);
