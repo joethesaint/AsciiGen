@@ -969,3 +969,74 @@ html.grid body { background: #0a0b0c; }
 /* In the show: top left, clear of the title on phones (Controls and the dock sit at the bottom). */
 .grid-back { position: fixed; z-index: 120; top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); }
 html.grid .grid-back { display: none; }
+
+/* ---------- Controls drawer: accordion groups (components/accordion.js) ----------
+   Each group is a header button; the open body is shown with [hidden]. Heading text keeps the
+   small uppercase look of .section h3, but the whole row is a 44 px tap target. No animation. */
+.acc-title { margin: 0; }
+.acc-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    width: 100%; min-height: 44px; margin: 0; padding: 0.4rem 0.25rem 0.4rem 0;
+    background: none; border: 0; border-radius: 8px; cursor: pointer; text-align: left;
+    color: rgba(255, 255, 255, 0.6); font: inherit; font-size: 0.75rem; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 2px;
+}
+.acc-head::after { content: "▾"; font-size: 0.95rem; letter-spacing: 0; line-height: 1; }
+.acc-head[aria-expanded="true"]::after { transform: rotate(180deg); }
+.acc-head:hover { color: rgba(255, 255, 255, 0.9); }
+.acc-head:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.acc-body { padding-top: 0.6rem; }
+.acc-body[hidden] { display: none !important; }
+
+.fab-short, .fs-short { display: none; } /* short labels are for phones only (see below) */
+
+/* ---------- Phones: floating buttons and caption, drawer closed or open ----------
+   Closed: the four floating buttons share ONE row along the bottom (full width, 44 px tall),
+   the Controls button sits on the row above it, and the caption sits above both.
+   Open: the sheet owns the bottom 60 %, so the dock hides, the caption steps aside (it is shown
+   again when the sheet closes) and the Close tab sits on the sheet's top edge.
+   Everything is inside the safe-area inset so no button sits under the gesture bar. */
+@media (max-width: 600px) {
+    .fab-long { display: none; }
+    /* Full screen: the Exit button sits left of the reset button, in the top row, and uses a short label,
+       so it clears the reset button and the title and stats. */
+    .fs-long { display: none; }
+    .fs-short { display: inline; }
+    /* the reset button is 56 px here (its own minimum), so Exit clears it by 8 px */
+    #fs-exit { top: 16px; right: calc(16px + 56px + 8px); left: auto; min-height: 44px; padding: 0.5rem 0.9rem; font-size: 0.95rem; }
+    .fab-short { display: inline; }
+
+    #fab-dock {
+        left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+        transform: none; max-width: none;
+        flex-wrap: nowrap; justify-content: space-between; gap: 6px;
+    }
+    /* Four buttons in one row at 360 px: the labels are the widest part, so they get the smallest
+       size that still reads and the row gap is tight. Checked by scripts/phone-layout.mjs (no label
+       may overflow its button). */
+    #show-fab, #event-fab, #tour-fab, #fs-fab {
+        min-height: 44px; padding: 0.5rem 0.45rem; font-size: 0.8rem; min-width: 0; white-space: nowrap;
+    }
+    #fab-dock { gap: 5px; }
+    #fs-fab { min-width: 44px; padding: 0.5rem 0; justify-content: center; }
+
+    body.sidebar-collapsed #sidebar-toggle {
+        bottom: calc(16px + 44px + 12px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .caption {
+        left: 16px; right: 16px; max-width: none;
+        bottom: calc(16px + 44px + 12px + 44px + 12px + env(safe-area-inset-bottom, 0px));
+    }
+    .caption .cap-title, .caption .cap-artist, .caption .cap-detail { font-size: 1.2rem; }
+    body:not(.sidebar-collapsed) .caption { display: none; }
+}
+
+/* ---------- Desktop: the floating row clears the open Controls panel ----------
+   The row is centred on the screen, which put its left end under the open side panel at
+   laptop widths. While the panel is open the row starts just right of it (same 16 px gutter). */
+@media (min-width: 601px) and (min-height: 521px) {
+    body:not(.sidebar-collapsed) #fab-dock {
+        left: calc(2.5rem + var(--sidebar-width) + 16px); right: 16px; transform: none; justify-content: center;
+    }
+}
