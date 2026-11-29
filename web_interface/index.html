@@ -7,7 +7,7 @@
     <link rel="icon" href="data:;base64,iVBORw0KGgo=">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
-    <link rel="stylesheet" href="style.css?v=6.21">
+    <link rel="stylesheet" href="style.css?v=6.23">
     <!-- ?grid=1 is the contact sheet (engine/grid.js). It never requests three.js: the scripts are written
          only for the normal page (document.write keeps their order). See the engine block near the end of the body. -->
     <script>
@@ -79,10 +79,10 @@
     <button id="reset-fab" class="glass" aria-label="Reset view" title="Reset view (R or double-click)">⟲</button>
     <!-- EVENT (28 Nov): remove this button and images/event-artwork.jpg after the event. -->
     <!-- Bottom button row: add further buttons (e.g. "Show") inside #fab-dock so they never overlap. -->
-    <button id="fs-exit" class="glass" type="button" hidden>✕ Exit fullscreen</button>
+    <button id="fs-exit" class="glass" type="button" hidden>✕ <span class="fs-long">Exit fullscreen</span><span class="fs-short">Exit</span></button>
     <div id="fab-dock">
         <button id="show-fab" class="glass" type="button" data-show aria-pressed="false" title="Start or stop the photo show"><span data-show-label>▶ Show</span></button>
-        <button id="event-fab" class="glass" type="button" data-sample="images/event-artwork.jpg" title="Show tonight's artwork">✦ Tonight's artwork</button>
+        <button id="event-fab" class="glass" type="button" data-sample="images/event-artwork.jpg" title="Show tonight's artwork">✦ <span class="fab-long">Tonight's artwork</span><span class="fab-short">Tonight</span></button>
         <button id="fs-fab" class="glass" type="button" aria-label="Full screen" title="Full screen">⛶</button>
         <button id="tour-fab" class="glass" type="button" aria-pressed="false" title="Film tour: slow zooms and pans across the picture (T)">🎬 Tour</button>
     </div>
@@ -287,7 +287,7 @@
             'engine/particles.js?v=6.3', 'engine/calibrate.js?v=3', 'engine/sources.js?v=6.6',
             'components/liquid-toggle.js?v=6.2', 'components/morph-menu.js?v=6.2', 'engine/heartbeat.js?v=6.3',
             'engine/gallery.js?v=3', 'engine/caption.js?v=1', 'engine/tour.js?v=2', 'engine/morphs.js?v=1',
-            'engine/drift.js?v=3', 'engine/remote.js?v=2', 'app.js?v=8.1'
+            'engine/drift.js?v=3', 'engine/remote.js?v=2', 'components/accordion.js?v=1', 'app.js?v=8.1'
         ];
         const MODULE_FILES = ['components/thinking-orb.js?v=6.3', 'components/hairline-studies.js?v=6.4'];
         (GRID_MODE ? GRID_FILES : APP_FILES).forEach((f) => document.write('<script src="' + f + '"><\/script>'));
