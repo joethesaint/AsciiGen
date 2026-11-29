@@ -7,7 +7,7 @@
     "doc": "docs"
   },
   "scripts": {
-    "test": "node --test web_interface/tests/engine.test.js web_interface/tests/device.test.js web_interface/tests/gallery.test.js web_interface/tests/morphs.test.js web_interface/tests/drift.test.js web_interface/tests/remote.test.js web_interface/tests/tour.test.js web_interface/tests/calibrate.test.js web_interface/tests/titles.test.js",
+    "test": "node --test web_interface/tests/engine.test.js web_interface/tests/device.test.js web_interface/tests/gallery.test.js web_interface/tests/morphs.test.js web_interface/tests/drift.test.js web_interface/tests/remote.test.js web_interface/tests/tour.test.js web_interface/tests/calibrate.test.js web_interface/tests/titles.test.js web_interface/tests/phone-drawer.test.js",
     "check": "node scripts/check.mjs",
     "check:browser": "node scripts/smoke.mjs",
     "bundle:hairline": "mkdir -p web_interface/vendor && cp node_modules/@lucasmarkes/hairline/dist/index.js web_interface/vendor/hairline.js"
