@@ -915,3 +915,24 @@ body.tv .mode-btn, body.tv .btn, body.tv .morph-item, body.tv .morph-pill { min-
 .caption .cap-detail { font-size: max(28px, 2.7vh); opacity: 0.78; margin-top: 0.15em; }
 @media (prefers-reduced-motion: reduce) { .caption { transition-duration: 0.01s; } }
 @media (min-width: 601px) { body:not(.sidebar-collapsed) .caption { left: 440px; } } /* clear of the open controls */
+
+/* ---------- Phones: drawer open ----------
+   The bottom sheet owns the lower part of the screen while it is open, so the floating
+   buttons step aside (they come back when it closes) instead of sitting on its controls.
+   The Close pill becomes a tab on the sheet's top edge rather than floating over the picture.
+   --weight-secondary (#4a4a44) is for detail on paper-like surfaces; on the dark scene the
+   stats line needs the primary ink, with a shadow so particles behind it do not wash it out. */
+@media (max-width: 600px) {
+    body:not(.sidebar-collapsed) #fab-dock { visibility: hidden; pointer-events: none; }
+    body:not(.sidebar-collapsed) #sidebar-toggle {
+        bottom: var(--sheet-h);
+        right: max(16px, env(safe-area-inset-right, 0px));
+        height: 44px;
+        border-radius: 12px 12px 0 0;
+        border-bottom: 0;
+    }
+    .stat-row { color: rgba(230, 230, 220, 0.85); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+    @media (prefers-reduced-motion: reduce) {
+        .sidebar, #sidebar-toggle, #fab-dock { transition: none !important; }
+    }
+}
