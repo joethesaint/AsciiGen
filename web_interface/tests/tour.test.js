@@ -79,3 +79,46 @@ test('tour: new image fades in from the old pose; returnToWide eases back withou
     const p = tour.update(1 / 60);
     assert.ok(Math.abs(p.dolly - prev.dolly) < 0.02 && Math.abs(p.pan[0] - prev.pan[0]) < 0.02);
 });
+
+// ---- the user's orbit on top of the film (engine/tour.js newOffset / captureUser / reclaim) ----
+const pose = (theta, phi, radius, target = [0, 0, 0]) => ({ theta, phi, radius, target });
+
+test('captureUser adds only what the user changed, not the film\'s own motion', () => {
+    const off = Tour.newOffset();
+    // The film wrote pose A; the user dragged the camera 0.2 rad round, a little closer, and panned 0.1 right.
+    const wrote = pose(0.5, 1.2, 4, [0, 0, 0]);
+    const now = pose(0.7, 1.2, 2, [0.1, 0, 0]);
+    Tour.captureUser(off, wrote, now);
+    assert.ok(Math.abs(off.theta - 0.2) < 1e-9);
+    assert.ok(Math.abs(off.phi) < 1e-9);
+    assert.ok(Math.abs(off.radius - 0.5) < 1e-9);
+    assert.ok(Math.abs(off.target[0] - 0.1) < 1e-9);
+});
+
+test('captureUser takes the short way round the azimuth (no 2π jump)', () => {
+    const off = Tour.newOffset();
+    Tour.captureUser(off, pose(3.1, 1.2, 4), pose(-3.1, 1.2, 4)); // just across the ±π seam: a 0.083 rad turn
+    assert.ok(Math.abs(off.theta - (2 * Math.PI - 6.2)) < 1e-9);
+    assert.ok(Math.abs(off.theta) < 0.2);
+});
+
+test('a film-only frame (camera exactly where the film wrote it) leaves the offset untouched', () => {
+    const off = Tour.newOffset();
+    Tour.captureUser(off, pose(0.4, 1.1, 3, [0.2, 0.1, 0]), pose(0.4, 1.1, 3, [0.2, 0.1, 0]));
+    assert.deepStrictEqual(off, Tour.newOffset());
+});
+
+test('reclaim holds the user\'s view for 6 s, then eases back smoothly (no snap)', () => {
+    const off = { theta: 1, phi: -0.5, radius: 2, target: [1, 0, 0] };
+    Tour.reclaim(off, 0.1, 3000);
+    assert.deepStrictEqual([off.theta, off.phi, off.radius, off.target[0]], [1, -0.5, 2, 1]); // still held
+    let prev = off.theta;
+    for (let i = 0; i < 60; i++) { // 6 s of 0.1 s frames after the hold ends
+        Tour.reclaim(off, 0.1, 6000 + (i + 1) * 100);
+        const step = prev - off.theta;
+        assert.ok(step >= 0 && step < 0.1, `theta eases, no jump: ${step}`);
+        prev = off.theta;
+    }
+    assert.ok(off.theta < 0.05, 'nearly back to the film after ~10 s');
+    assert.ok(Math.abs(off.radius - 1) < 0.05);
+});

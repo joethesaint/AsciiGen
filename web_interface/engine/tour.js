@@ -123,7 +123,43 @@
         };
     }
 
-    const api = { pickDetails, poseAt, shots, create, ease };
+    /**
+     * The user's orbit on top of the film. The film keeps its own motion; what the user does with the
+     * mouse, touch, wheel or remote is kept as an offset from the film's pose:
+     *   theta / phi  radians added to the film's angles around its target
+     *   radius       multiplier on the film's distance
+     *   target       shift of the look-at point (a pan)
+     */
+    function newOffset() { return { theta: 0, phi: 0, radius: 1, target: [0, 0, 0] }; }
+
+    /**
+     * Adds what the user changed this frame. `wrote` is the spherical pose the film wrote last frame
+     * (angles and radius about its target, plus the target); `now` is what OrbitControls left after the
+     * user moved it. Only the difference is added, so the film's own motion never leaks into the offset.
+     */
+    function captureUser(off, wrote, now) {
+        const dTheta = Math.atan2(Math.sin(now.theta - wrote.theta), Math.cos(now.theta - wrote.theta));
+        off.theta += dTheta;
+        off.phi += now.phi - wrote.phi;
+        if (wrote.radius > 0) off.radius *= now.radius / wrote.radius;
+        for (let i = 0; i < 3; i++) off.target[i] += now.target[i] - wrote.target[i];
+        return off;
+    }
+
+    /**
+     * Eases the user's offset back to the film, so the film takes the camera again without a snap.
+     * Waits holdMs after the last input (the user keeps their view while they are looking at it), then
+     * decays exponentially with time constant tauS seconds: continuous, so it never jumps.
+     */
+    function reclaim(off, dt, idleMs, holdMs = 6000, tauS = 1.5) {
+        if (idleMs <= holdMs) return off;
+        const f = Math.exp(-dt / tauS);
+        off.theta *= f; off.phi *= f; off.radius = 1 + (off.radius - 1) * f;
+        for (let i = 0; i < 3; i++) off.target[i] *= f;
+        return off;
+    }
+
+    const api = { pickDetails, poseAt, shots, create, ease, newOffset, captureUser, reclaim };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.Tour = api;
 })(this);
