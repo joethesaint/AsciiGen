@@ -662,12 +662,20 @@
     ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => {
         window.addEventListener(ev, () => { tourLastInput = performance.now(); }, { passive: true, capture: true });
     });
-    // Hand the camera to the user on remote/arrow input ('remote-interact', dispatched by the gallery code)
-    // and when OrbitControls starts a drag, zoom or pan.
+    // The user can orbit, zoom and pan while the film plays. The film keeps its own motion; what the user
+    // does is kept as an offset on top of it (engine/tour.js captureUser), and that offset eases back to the
+    // film 6 s after the last input (reclaim). Remote/arrow input ('remote-interact') counts as input too.
     const tourHandOver = () => { tourLastInput = performance.now(); };
     window.addEventListener('remote-interact', tourHandOver);
     document.addEventListener('remote-interact', tourHandOver);
     controls.addEventListener('start', tourHandOver);
+    controls.addEventListener('end', tourHandOver);
+    let tourUser = Tour.newOffset(), tourWrote = null; // tourWrote: the spherical pose the film wrote last frame
+    const tourTmp = new THREE.Vector3(), tourSph3 = new THREE.Spherical();
+    function tourPoseOf(pos, target) { // camera pose about its target, the form captureUser compares
+        tourSph3.setFromVector3(tourTmp.copy(pos).sub(target));
+        return { theta: tourSph3.theta, phi: tourSph3.phi, radius: tourSph3.radius, target: [target.x, target.y, target.z] };
+    }
     // Start/stop from anywhere (a show button, the tour button, the T key, the Source menu):
     //   PointGen.tour.start() / .stop() / .toggle() / .active, and .showChanged(true|false) when a Show starts or stops.
     // The choice made with the button is remembered (localStorage). With a Show running, the tour joins it
@@ -740,7 +748,7 @@
 
     const tourControl = {
         start(loop = tourLoop) { tour = Tour.create({ reduced: reducedMotion.matches, loop }); tourWasPaused = true; tourLastInput = -1e9; if (sourceObject) tour.setImage(lastDetails); awakeUsers.add('tour'); setTimeout(updateAwake, 0); syncTourUI(); },
-        stop() { tour = null; awakeUsers.delete('tour'); updateAwake(); syncTourUI(); },
+        stop() { tour = null; controls.autoRotate = config.orbit && !isFlat; awakeUsers.delete('tour'); updateAwake(); syncTourUI(); },
         toggle() {
             if (tour) { tourControl.stop(); exitFullscreen(); } else { enterFullscreen(); tourControl.start(); } // the click/key is the gesture full screen needs
             saveTourPref(tour ? '1' : '0'); },
@@ -760,18 +768,28 @@
 
     function tourTick(dt, now) {
         if (!tour || !sourceObject) return;
-        if (now - tourLastInput < 20000) { tourWasPaused = true; return; } // the user has the camera
-        if (tourWasPaused) { // (re)start: ease from wherever the camera is now
+        if (tourWasPaused) { // (re)start: ease from wherever the camera is now, with no offset yet
             tourWasPaused = false; tourBlend = 0;
+            controls.autoRotate = false; // the film orbits by itself; OrbitControls' spin would read as the user's
             tourFromPos.copy(camera.position); tourFromTarget.copy(controls.target);
             tourBase.set(0, 0.2, 3.6);
+            tourUser = Tour.newOffset(); tourWrote = null;
         }
+        // 1. What the user did since the last frame (OrbitControls moved the camera) joins their offset.
+        //    Not during the start-up blend: that motion is the film's, not the user's.
+        if (tourWrote && tourBlend >= 1) Tour.captureUser(tourUser, tourWrote, tourPoseOf(camera.position, controls.target));
+        // 2. The film's pose, plus the user's offset (which eases back to the film after 6 s idle).
         const pose = tour.update(dt);
         tourTarget.set(pose.pan[0], pose.pan[1], 0);
         tourSph.setFromVector3(tourBase);
         tourSph.theta += pose.azimuth;
         tourSph.phi = THREE.MathUtils.clamp(tourSph.phi - pose.elevation, 0.2, Math.PI - 0.2);
         tourSph.radius *= pose.dolly;
+        Tour.reclaim(tourUser, dt, now - tourLastInput);
+        tourSph.theta += tourUser.theta;
+        tourSph.phi = THREE.MathUtils.clamp(tourSph.phi + tourUser.phi, 0.05, Math.PI - 0.05);
+        tourSph.radius *= tourUser.radius;
+        tourTarget.add(tourTmp.set(tourUser.target[0], tourUser.target[1], tourUser.target[2]));
         tourPos.setFromSpherical(tourSph).add(tourTarget);
         if (tourBlend < 1) {
             tourBlend = Math.min(1, tourBlend + dt / 2.5);
@@ -781,6 +799,7 @@
         }
         camera.position.copy(tourPos);
         controls.target.copy(tourTarget);
+        tourWrote = tourPoseOf(camera.position, controls.target); // what we wrote, so next frame sees only the user's change
     }
     const firstLoad = load(start.url, start.isModel);
     // The show (engine/gallery.js): cycles gallery/gallery.json with lots of morph. Started by the Show button, the
