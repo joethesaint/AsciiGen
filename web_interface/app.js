@@ -804,7 +804,7 @@
             morphs.start();
             window.ShowMorphs = morphs;
         }
-        showRun = Gallery.start({ every: everyS, holder: document.getElementById('canvas-holder'), dip: () => config.render === 'ascii', isHidden: () => document.hidden,
+        showRun = Gallery.start({ every: everyS, first: qs.get('start'), holder: document.getElementById('canvas-holder'), dip: () => config.render === 'ascii', isHidden: () => document.hidden,
             onShow: (item) => caption && caption.show(item),
             load: async (src) => {
                 await firstLoad;
