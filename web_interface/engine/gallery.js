@@ -48,7 +48,7 @@
      *   onShow(item)   -> called once the item is on screen (captions)
      *   isHidden()     -> true while the tab is hidden: the timer holds
      */
-    function start({ load, every = DEFAULT_EVERY, holder = null, dip = () => false, isHidden = () => false,
+    function start({ load, every = DEFAULT_EVERY, holder = null, dip = () => false, isHidden = () => false, first = null,
         fetchFn = (...a) => fetch(...a), onShow = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), refreshMs = REFRESH_MS, fadeMs = 500 }) {
         let running = true;
         let list = [];
@@ -77,7 +77,8 @@
 
         (async function cycle() {
             await refresh();
-            let at = list.length ? 0 : -1;
+            // first: the picture to open on (?start=gallery/<id>.jpg from the contact sheet); unknown or absent -> the first.
+            let at = list.length ? Math.max(0, list.findIndex((x) => x.src === first)) : -1;
             let failures = 0;
             while (running) {
                 if (!list.length) { await sleep(2000); if (!list.length) await refresh(); at = 0; continue; } // empty: keep the current image

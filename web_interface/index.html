@@ -7,14 +7,34 @@
     <link rel="icon" href="data:;base64,iVBORw0KGgo=">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
-    <link rel="stylesheet" href="style.css?v=6.20">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/misc/GPUComputationRenderer.js"></script>
+    <link rel="stylesheet" href="style.css?v=6.21">
+    <!-- ?grid=1 is the contact sheet (engine/grid.js). It never requests three.js: the scripts are written
+         only for the normal page (document.write keeps their order). See the engine block near the end of the body. -->
+    <script>
+        window.GRID_MODE = /(?:^|[?&])grid=1(?:&|$)/.test(location.search);
+        document.documentElement.classList.toggle('grid', GRID_MODE);
+        if (!GRID_MODE) [
+            'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+            'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js',
+            'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js',
+            'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js',
+            'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/misc/GPUComputationRenderer.js'
+        ].forEach((src) => document.write('<script src="' + src + '"><\/script>'));
+    </script>
 </head>
 <body>
+    <!-- Contact sheet (?grid=1): shown only in grid mode (html.grid, set in the head). Everything else on the page is hidden then. -->
+    <main id="grid-view">
+        <header class="grid-head">
+            <h1>Contact sheet</h1>
+            <a class="grid-show glass" href="?gallery=1">▶ Show</a>
+        </header>
+        <p id="grid-status" class="grid-status" role="status">Loading the pictures…</p>
+        <ul id="grid-list" class="grid-list"></ul>
+    </main>
+    <!-- Shown in the show when it was opened from the sheet (?back=grid). -->
+    <a id="grid-back" class="grid-back glass" href="?grid=1" hidden>← Grid</a>
+    <script>if (!GRID_MODE && /(?:^|[?&])back=grid(?:&|$)/.test(location.search)) document.getElementById('grid-back').hidden = false;</script>
     <div id="canvas-holder"></div>
 
     <!-- Shown when the device takes the graphics context away (see app.js). -->
@@ -258,24 +278,20 @@
         </div>
     </div>
 
-    <script src="engine/device.js?v=6.3"></script>
-    <script src="engine/glyphs.js?v=6.2"></script>
-    <script src="engine/sampler.js?v=6.2"></script>
-    <script src="engine/ascii-pass.js?v=6.3"></script>
-    <script src="engine/particles.js?v=6.3"></script>
-    <script src="engine/calibrate.js?v=3"></script>
-    <script src="engine/sources.js?v=6.6"></script>
-    <script src="components/liquid-toggle.js?v=6.2"></script>
-    <script src="components/morph-menu.js?v=6.2"></script>
-    <script src="engine/heartbeat.js?v=6.3"></script>
-    <script src="engine/gallery.js?v=2"></script>
-    <script src="engine/caption.js?v=1"></script>
-    <script src="engine/tour.js?v=1"></script>
-    <script src="engine/morphs.js?v=1"></script>
-    <script src="engine/drift.js?v=3"></script>
-    <script src="engine/remote.js?v=2"></script>
-    <script src="app.js?v=8.0"></script>
-    <script type="module" src="components/thinking-orb.js?v=6.3"></script>
-    <script type="module" src="components/hairline-studies.js?v=6.4"></script>
+    <!-- Grid mode loads only the gallery list helper (engine/gallery.js, reused for parseManifest) and the sheet.
+         The normal page loads the engine and app in this order, as before. -->
+    <script>
+        const GRID_FILES = ['engine/gallery.js?v=3', 'engine/grid.js?v=1'];
+        const APP_FILES = [
+            'engine/device.js?v=6.3', 'engine/glyphs.js?v=6.2', 'engine/sampler.js?v=6.2', 'engine/ascii-pass.js?v=6.3',
+            'engine/particles.js?v=6.3', 'engine/calibrate.js?v=3', 'engine/sources.js?v=6.6',
+            'components/liquid-toggle.js?v=6.2', 'components/morph-menu.js?v=6.2', 'engine/heartbeat.js?v=6.3',
+            'engine/gallery.js?v=3', 'engine/caption.js?v=1', 'engine/tour.js?v=1', 'engine/morphs.js?v=1',
+            'engine/drift.js?v=3', 'engine/remote.js?v=2', 'app.js?v=8.0'
+        ];
+        const MODULE_FILES = ['components/thinking-orb.js?v=6.3', 'components/hairline-studies.js?v=6.4'];
+        (GRID_MODE ? GRID_FILES : APP_FILES).forEach((f) => document.write('<script src="' + f + '"><\/script>'));
+        if (!GRID_MODE) MODULE_FILES.forEach((f) => document.write('<script type="module" src="' + f + '"><\/script>'));
+    </script>
 </body>
 </html>
